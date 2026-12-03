@@ -13,7 +13,7 @@ spec:
   sources:
     - repoURL: https://argoproj.github.io/argo-helm
       chart: argo-rollouts
-      targetRevision: PIN-ME
+      targetRevision: 2.43.12
       helm:
         releaseName: argo-rollouts
         valueFiles:

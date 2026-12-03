@@ -25,7 +25,7 @@ spec:
       securityContext: {runAsNonRoot: true, runAsUser: 999}
       containers:
         - name: valkey
-          image: valkey/valkey:PIN-ME
+          image: valkey/valkey:8.1.12-alpine
           args: ["--save", "", "--appendonly", "no"]
           ports:
             - {name: redis, containerPort: 6379}

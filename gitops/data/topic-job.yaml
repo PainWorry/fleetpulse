@@ -16,7 +16,7 @@ spec:
       restartPolicy: OnFailure
       containers:
         - name: rpk
-          image: docker.redpanda.com/redpandadata/redpanda:PIN-ME
+          image: docker.redpanda.com/redpandadata/redpanda:v26.2.2
           command: ["/bin/bash", "-c"]
           args:
             - |

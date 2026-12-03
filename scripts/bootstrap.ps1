@@ -1,6 +1,6 @@
 # P5: install Argo CD (pinned chart) and the root app-of-apps. Safe to re-run.
 . "$PSScriptRoot\_common.ps1"
-$ArgoCdChartVersion = 'PIN-ME'   # argo/argo-cd chart; record in docs/STATUS.md -> Pinned versions
+$ArgoCdChartVersion = '10.20.4'   # argo/argo-cd chart; record in docs/STATUS.md -> Pinned versions
 
 # Refuse to bootstrap with placeholders: Argo CD would sync a repo/chart that doesn't exist.
 $hits = @(Get-ChildItem -Recurse -File (Join-Path $RepoRoot 'gitops') |

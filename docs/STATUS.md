@@ -7,7 +7,7 @@
 |---|---|---|
 | P0 Workstation & accounts | 🟡 in progress | Have: git, gh, Terraform, AWS CLI, Python 3.13 (.venv). Missing: session-manager-plugin, kubectl, helm, kubectl-argo-rollouts, docker. AWS profile `fleetpulse` not created yet. Repo: public `PainWorry/fleetpulse` created 2026-12-04, first commit pushed; `OWNER` replaced in gitops repoURL/runbook_url. |
 | P1 Applications | 🟡 in progress | 4 apps + tests: 17 passed (pytest per app); `ruff check apps scripts` clean. Remaining: `docker build` (no local Docker → CI) and base image digest pin. |
-| P2 Terraform bootstrap & global | 🟡 code written | `bootstrap`, `global`, `envs/k3s`: `fmt -check` + `init -backend=false` + `validate` pass. Remaining: AWS profile, `plan`, ⚠️ apply (approval), `gh variable set`. |
+| P2 Terraform bootstrap & global | 🟡 applied (bootstrap + global) | Applied 2026-12-04: state bucket `fleetpulse-tfstate-2abea7`; ECR x4, budget, `fleetpulse-ci` role (`create_github_oidc_provider=false`: the account already had the GitHub OIDC provider). Remaining: `gh variable set` (approval), `envs/k3s` plan + apply (approval). |
 | P3 CI/CD pipelines | 🟡 code written | `ci.yml` (lint + `check_manifests.py`, pytest ×4, Trivy fs, terraform, kustomize → kubeconform), `release.yml` (OIDC, skip-if-exists, build → Trivy → push, bump with 3× push retry). Actions pinned to commit SHAs. YAML parses. Remaining: first real runs, base image digest, gate-proof branch. |
 | P4 k3s cluster stack | 🟡 code written | Terraform + user_data + all `scripts/*.ps1` (PS 5.1 parser: 0 errors; `_common.ps1` helpers smoke-tested offline). Remaining: pin k3s / ecr-credential-provider (+sha256), ⚠️ `up.ps1` (approval). |
 | P5 GitOps bootstrap | 🟡 code written | root app + 4 children (waves −1/0/1/2), platform values. `bootstrap.ps1` refuses to run while `PIN-ME`/`OWNER` remain. |
@@ -23,15 +23,15 @@ Legend: ⬜ todo · 🟡 in progress · ✅ done (Done-when checks passed) · �
 ## Pinned versions
 | Component | Version | Pinned in |
 |---|---|---|
-| k3s | | infra/envs/k3s/user_data.sh.tftpl |
-| Argo CD chart | | scripts/bootstrap.ps1 |
-| Argo Rollouts chart | | gitops/apps/argo-rollouts.yaml |
-| kube-prometheus-stack chart | | gitops/apps/kube-prometheus-stack.yaml |
-| Redpanda image | | gitops/data/redpanda.yaml |
-| Valkey image (8.x) | | gitops/data/valkey.yaml |
-| ecr-credential-provider (+ sha256) | | infra/envs/k3s/user_data.sh.tftpl |
+| k3s | `v1.37.3+k3s1` (latest release, 2026-12-04) | infra/envs/k3s/k3s.tfvars |
+| Argo CD chart | `10.20.4` (Argo CD app v3.x) | scripts/bootstrap.ps1 |
+| Argo Rollouts chart | `2.43.12` | gitops/apps/argo-rollouts.yaml |
+| kube-prometheus-stack chart | `94.4.1` | gitops/apps/kube-prometheus-stack.yaml |
+| Redpanda image | `v26.2.2` (tag confirmed on registry 2026-12-04) | gitops/data/redpanda.yaml |
+| Valkey image (8.x) | `8.1.12-alpine` | gitops/data/valkey.yaml |
+| ecr-credential-provider (+ sha256) | `v1.37.0`, sha256 `842e0fd8…0681c` (matches the published .sha256) | infra/envs/k3s/k3s.tfvars |
 | kubectl-argo-rollouts plugin | | workstation |
-| Python base image | `python:3.12-slim` (digest PIN-ME) | release.yml `BASE_IMAGE` |
+| Python base image | `python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016` (index digest, resolved 2026-12-04) | release.yml `BASE_IMAGE`, apps/*/Dockerfile |
 | Terraform CLI | 1.16.6 | ci.yml + workstation |
 | Terraform AWS provider | `~> 6.0` | infra/*/main.tf |
 | actions/checkout | v7.0.1 `3d3c42e5aac5ba805825da76410c181273ba90b1` | .github/workflows/*.yml |

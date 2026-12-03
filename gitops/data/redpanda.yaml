@@ -39,7 +39,7 @@ spec:
       securityContext: {fsGroup: 101}
       containers:
         - name: redpanda
-          image: docker.redpanda.com/redpandadata/redpanda:PIN-ME
+          image: docker.redpanda.com/redpandadata/redpanda:v26.2.2
           args:
             - redpanda
             - start

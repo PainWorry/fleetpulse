@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # Base image: pin the digest in CI (P3) and record it in docs/STATUS.md -> Pinned versions.
-ARG BASE_IMAGE=python:3.12-slim
+ARG BASE_IMAGE=python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 FROM ${BASE_IMAGE}
 
 ARG APP_VERSION=dev
