@@ -1,0 +1,49 @@
+#!/bin/bash
+# FleetPulse k3s node bootstrap. Terraform template: only region, param_name, k3s_version,
+# ecr_cred_provider_version and ecr_cred_provider_sha256 are template vars. Plain $VAR is bash.
+# Never cat/echo the kubeconfig here: this output lands in cloud-init-output.log and the serial console.
+set -euxo pipefail
+
+# 1. Dead-man switch: the node stops after 4 h even if down.ps1 is forgotten. up.ps1 re-arms it on every run.
+shutdown -h +240
+
+# 2. AWS CLI (snapd must finish seeding first; call by absolute path, cloud-init PATH may lack /snap/bin).
+snap wait system seed.loaded
+snap install aws-cli --classic
+AWS=/snap/bin/aws
+
+# 3. ECR credential provider. Must exist BEFORE k3s is installed: k3s wires the kubelet to it when
+#    /var/lib/rancher/credentialprovider/{bin,config.yaml} are present. [verify the exact URL]
+CP_DIR=/var/lib/rancher/credentialprovider
+mkdir -p $CP_DIR/bin
+curl -fsSL --retry 5 -o /tmp/ecr-credential-provider \
+  "https://artifacts.k8s.io/binaries/cloud-provider-aws/${ecr_cred_provider_version}/linux/amd64/ecr-credential-provider-linux-amd64"
+echo "${ecr_cred_provider_sha256}  /tmp/ecr-credential-provider" | sha256sum -c -
+install -m 0755 /tmp/ecr-credential-provider $CP_DIR/bin/ecr-credential-provider
+cat > $CP_DIR/config.yaml <<'EOF'
+apiVersion: kubelet.config.k8s.io/v1
+kind: CredentialProviderConfig
+providers:
+- name: ecr-credential-provider
+  matchImages: ["*.dkr.ecr.*.amazonaws.com"]
+  defaultCacheDuration: "12h"
+  apiVersion: credentialprovider.kubelet.k8s.io/v1
+EOF
+
+# 4. k3s (pinned).
+curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION="${k3s_version}" sh -s - server \
+  --disable traefik --disable servicelb --write-kubeconfig-mode 600
+
+# 5. Wait for the node (kubectl wait fails under set -e before the node registers).
+until k3s kubectl get nodes --no-headers 2>/dev/null | grep -q ' Ready'; do sleep 3; done
+
+# Kubeconfig for the SSM tunnel: server -> https://127.0.0.1:16443 (127.0.0.1 is already a cert SAN).
+install -m 600 /dev/null /etc/rancher/k3s/fleetpulse.yaml
+sed 's#https://127.0.0.1:6443#https://127.0.0.1:16443#' /etc/rancher/k3s/k3s.yaml > /etc/rancher/k3s/fleetpulse.yaml
+
+# Upload with tracing OFF so the admin key never reaches the logs.
+set +x
+$AWS ssm put-parameter --region "${region}" --name "${param_name}" --type SecureString \
+  --tier Intelligent-Tiering --overwrite --value file:///etc/rancher/k3s/fleetpulse.yaml >/dev/null
+set -x
+echo "fleetpulse: kubeconfig uploaded"

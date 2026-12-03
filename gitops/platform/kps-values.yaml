@@ -1,0 +1,38 @@
+# kube-prometheus-stack values. BUILD_PLAN §4.10 (required keys).
+fullnameOverride: kps
+
+# k3s embeds these; their default alerts would be permanently red.
+kubeControllerManager: {enabled: false}
+kubeScheduler: {enabled: false}
+kubeProxy: {enabled: false}
+kubeEtcd: {enabled: false}
+
+prometheusOperator:
+  admissionWebhooks: {enabled: false} # avoids caBundle fights with Argo CD selfHeal
+  # REQUIRED with webhooks off: otherwise the operator mounts secret kps-admission, which only the
+  # (now disabled) webhook Job creates -> pod stuck ContainerCreating. [verify] against the pinned chart.
+  tls: {enabled: false}
+
+prometheus:
+  prometheusSpec:
+    retention: 2d
+    podMonitorSelectorNilUsesHelmValues: false
+    serviceMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    resources:
+      requests: {cpu: 200m, memory: 1Gi}
+      limits: {memory: 2Gi}
+
+alertmanager:
+  alertmanagerSpec:
+    # Only the AlertmanagerConfig created by scripts/secrets.ps1 (never committed).
+    alertmanagerConfigSelector:
+      matchLabels: {fleetpulse/amcfg: "true"}
+    alertmanagerConfigMatcherStrategy: {type: None}
+
+grafana:
+  sidecar:
+    dashboards: {enabled: true, searchNamespace: ALL}
+    datasources:
+      defaultDatasourceEnabled: true
+      uid: prometheus # [verify] key name in the pinned chart

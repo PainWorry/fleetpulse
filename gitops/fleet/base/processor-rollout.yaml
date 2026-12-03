@@ -1,0 +1,52 @@
+# Rollout processor (§4.8). Canary WITHOUT traffic routing: weight = pod ratio = partition share.
+# APP_VERSION and PROCESS_DELAY_MS are NOT here: they come from processor-release-patch.yaml (JSON6902).
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: processor
+  labels: {app.kubernetes.io/name: processor}
+spec:
+  replicas: 4
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels: {app.kubernetes.io/name: processor}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: processor, fleetpulse/scrape: "true"}
+    spec:
+      securityContext: {runAsNonRoot: true}
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: processor # must stay containers[0]: the release patch appends to its env
+          image: fleetpulse/processor
+          ports:
+            - {name: http, containerPort: 8080}
+          env:
+            - {name: KAFKA_BOOTSTRAP, value: redpanda.fleet.svc:9092}
+            - {name: KAFKA_TOPIC, value: gps.raw}
+            - {name: KAFKA_GROUP, value: fleet-processor}
+            - {name: VALKEY_URL, value: redis://valkey.fleet.svc:6379/0}
+          readinessProbe: # Ready only once partitions are assigned, so analysis never measures an idle pod
+            httpGet: {path: /readyz, port: http}
+            periodSeconds: 2
+            failureThreshold: 1
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 10
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {memory: 384Mi}
+  strategy:
+    canary:
+      steps:
+        - setWeight: 25
+        - pause: {duration: 20s}
+        - analysis:
+            templates:
+              - templateName: fleet-canary-health
+            args:
+              - name: canary-hash
+                valueFrom:
+                  podTemplateHashValue: Latest
+        - setWeight: 50
+        - pause: {duration: 10s}

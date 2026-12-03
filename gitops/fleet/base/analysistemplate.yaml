@@ -1,0 +1,30 @@
+# §4.9. Gate = the SLO threshold (p95 e2e < 5 s) + error rate < 1%, measured on the canary pod only.
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: fleet-canary-health
+spec:
+  args:
+    - name: canary-hash
+  metrics:
+    - name: e2e-p95
+      interval: 10s
+      count: 3
+      failureLimit: 1
+      successCondition: len(result) > 0 && !isNaN(result[0]) && result[0] < 5 # [verify] isNaN in pinned Rollouts
+      provider:
+        prometheus:
+          address: http://kps-prometheus.monitoring.svc:9090
+          query: |
+            histogram_quantile(0.95, sum by (le) (rate(fleet_e2e_latency_seconds_bucket{namespace="fleet",rollouts_pod_template_hash="{{args.canary-hash}}"}[1m])))
+    - name: error-rate
+      interval: 10s
+      count: 3
+      failureLimit: 1
+      successCondition: len(result) > 0 && !isNaN(result[0]) && result[0] < 0.01
+      provider:
+        prometheus:
+          address: http://kps-prometheus.monitoring.svc:9090
+          query: |
+            sum(rate(fleet_processing_errors_total{namespace="fleet",rollouts_pod_template_hash="{{args.canary-hash}}"}[1m]))
+            / clamp_min(sum(rate(fleet_points_processed_total{namespace="fleet",rollouts_pod_template_hash="{{args.canary-hash}}"}[1m])), 1e-9)

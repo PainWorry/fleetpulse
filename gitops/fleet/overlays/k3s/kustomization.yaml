@@ -1,0 +1,5 @@
+# k3s overlay: base as-is (local-path storage, node-role ECR pulls). overlays/eks comes later (P11).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base

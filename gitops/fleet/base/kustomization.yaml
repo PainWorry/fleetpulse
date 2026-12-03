@@ -1,0 +1,51 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: fleet
+
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: fleetpulse
+    includeSelectors: false
+    includeTemplates: true
+
+resources:
+  - simulator.yaml
+  - receiver.yaml
+  - fleet-map.yaml
+  - processor-rollout.yaml
+  - podmonitor.yaml
+  - prometheusrule.yaml
+  - analysistemplate.yaml
+
+# Demo releases edit ONLY this file (§4.8). JSON6902, because Kustomize has no schema for the Rollout CRD.
+patches:
+  - path: processor-release-patch.yaml
+    target:
+      group: argoproj.io
+      version: v1alpha1
+      kind: Rollout
+      name: processor
+
+configMapGenerator:
+  - name: fleet-health-dashboard
+    files:
+      - dashboards/fleet-health.json
+    options:
+      disableNameSuffixHash: true
+      labels:
+        grafana_dashboard: "1"
+
+# CI changes ONLY these tags (`kustomize edit set image`). Placeholder registry until the first release run.
+images:
+  - name: fleetpulse/simulator
+    newName: 000000000000.dkr.ecr.ap-southeast-1.amazonaws.com/fleetpulse/simulator
+    newTag: sha-0000000
+  - name: fleetpulse/receiver
+    newName: 000000000000.dkr.ecr.ap-southeast-1.amazonaws.com/fleetpulse/receiver
+    newTag: sha-0000000
+  - name: fleetpulse/processor
+    newName: 000000000000.dkr.ecr.ap-southeast-1.amazonaws.com/fleetpulse/processor
+    newTag: sha-0000000
+  - name: fleetpulse/fleet-map
+    newName: 000000000000.dkr.ecr.ap-southeast-1.amazonaws.com/fleetpulse/fleet-map
+    newTag: sha-0000000

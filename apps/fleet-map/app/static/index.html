@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>FleetPulse · live map</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <style>
+    html, body, #map { height: 100%; margin: 0; font-family: system-ui, sans-serif; }
+    #bar { position: absolute; z-index: 1000; top: 10px; right: 10px; background: #fff; padding: 8px 12px;
+           border-radius: 6px; box-shadow: 0 1px 4px rgba(0,0,0,.3); font-size: 14px; }
+    .ok { color: #1a7f37; } .stale { color: #6e7781; }
+  </style>
+</head>
+<body>
+<div id="map"></div>
+<div id="bar">FleetPulse · <span id="ok" class="ok">0</span> live · <span id="st" class="stale">0</span> silent · <span id="ver"></span></div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script>
+  const map = L.map('map').setView([13.7563, 100.5018], 12);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+              {maxZoom: 19, attribution: '&copy; OpenStreetMap contributors'}).addTo(map);
+  const markers = {};
+  async function refresh() {
+    try {
+      const r = await fetch('/v1/vehicles');
+      const d = await r.json();
+      let ok = 0, st = 0;
+      for (const v of d.vehicles) {
+        const color = v.stale ? '#8c959f' : '#1f883d';
+        v.stale ? st++ : ok++;
+        const age = (d.now - v.ts).toFixed(0);
+        if (!markers[v.vehicle_id]) {
+          markers[v.vehicle_id] = L.circleMarker([v.lat, v.lon], {radius: 7, weight: 2}).addTo(map);
+        }
+        markers[v.vehicle_id].setLatLng([v.lat, v.lon])
+          .setStyle({color, fillColor: color, fillOpacity: 0.8})
+          .bindTooltip(`${v.vehicle_id} · ${Math.round(v.speed_kmh)} km/h · ${age}s ago`);
+      }
+      document.getElementById('ok').textContent = ok;
+      document.getElementById('st').textContent = st;
+      document.getElementById('ver').textContent = d.version;
+    } catch (e) { console.warn(e); }
+  }
+  refresh();
+  setInterval(refresh, 2000);
+</script>
+</body>
+</html>

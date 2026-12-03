@@ -1,0 +1,50 @@
+# §4.6. Annotations must not contain < > & (Telegram HTML parse mode, §4.7).
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: fleet-alerts
+spec:
+  groups:
+    - name: fleet
+      interval: 10s
+      rules:
+        - alert: VehicleSilent
+          expr: time() - max by (namespace, vehicle_id) (fleet_vehicle_last_seen_timestamp_seconds{namespace="fleet"}) > 30
+          for: 10s
+          labels: {severity: warning, team: fleetpulse, namespace: fleet}
+          annotations:
+            summary: "Vehicle {{ $labels.vehicle_id }} silent for over 30 s"
+            description: "No position stored for {{ $labels.vehicle_id }} in the last {{ $value | humanizeDuration }}."
+            runbook_url: https://github.com/PainWorry/fleetpulse/blob/main/docs/runbooks/VehicleSilent.md
+        - alert: IngestStopped
+          expr: |
+            (sum by (namespace) (rate(fleet_points_received_total{namespace="fleet"}[1m])) == 0)
+            or absent(fleet_points_received_total{namespace="fleet"})
+          for: 3m
+          labels: {severity: critical, team: fleetpulse, namespace: fleet}
+          annotations:
+            summary: "Receiver accepted no GPS points for 3 minutes"
+            description: "fleet_points_received_total is flat or missing in namespace fleet."
+            runbook_url: https://github.com/PainWorry/fleetpulse/blob/main/docs/runbooks/IngestStopped.md
+        - alert: TelemetryFreshnessSLOBurn
+          expr: |
+            (1 - sum by (namespace) (rate(fleet_e2e_latency_seconds_bucket{namespace="fleet",le=~"5(\\.0)?"}[5m]))
+               / sum by (namespace) (rate(fleet_e2e_latency_seconds_count{namespace="fleet"}[5m]))) > (14.4 * 0.01)
+            and
+            (1 - sum by (namespace) (rate(fleet_e2e_latency_seconds_bucket{namespace="fleet",le=~"5(\\.0)?"}[1m]))
+               / sum by (namespace) (rate(fleet_e2e_latency_seconds_count{namespace="fleet"}[1m]))) > (14.4 * 0.01)
+          for: 1m
+          labels: {severity: critical, team: fleetpulse, namespace: fleet}
+          annotations:
+            summary: "Telemetry freshness SLO burning fast (99 pct within 5 s)"
+            description: "Error budget burn rate is above 14.4x on both the 5m and 1m windows (demo-shrunk windows)."
+            runbook_url: https://github.com/PainWorry/fleetpulse/blob/main/docs/runbooks/TelemetryFreshnessSLOBurn.md
+        - alert: RolloutAborted
+          # [verify] aborted rollout reports phase="Degraded" and the label is exported_namespace.
+          # Fallback: increase(rollout_events_total{exported_namespace="fleet",reason="RolloutAborted"}[2m]) > 0
+          expr: max by (exported_namespace, name) (rollout_info{exported_namespace="fleet", phase="Degraded"}) == 1
+          labels: {severity: critical, team: fleetpulse, namespace: fleet}
+          annotations:
+            summary: "Rollout {{ $labels.name }} aborted, stable version still serving"
+            description: "Canary analysis failed and Argo Rollouts scaled the canary down. Revert the release in Git."
+            runbook_url: https://github.com/PainWorry/fleetpulse/blob/main/docs/runbooks/RolloutAborted.md

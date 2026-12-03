@@ -1,0 +1,15 @@
+# Scrapes all 4 apps every 5 s and copies the Rollouts pod-template hash into a label (§4.9).
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: fleet
+spec:
+  selector:
+    matchLabels: {fleetpulse/scrape: "true"}
+  podMetricsEndpoints:
+    - port: http
+      path: /metrics
+      interval: 5s
+      relabelings:
+        - sourceLabels: [__meta_kubernetes_pod_label_rollouts_pod_template_hash]
+          targetLabel: rollouts_pod_template_hash

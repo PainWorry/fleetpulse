@@ -1,0 +1,23 @@
+# Terraform
+*.tfstate
+*.tfstate.*
+.terraform/
+*.tfvars
+!*.example.tfvars
+crash.log
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# Local / secrets
+*.local.*
+.env
+*.pem
+# kubeconfig files (but not scripts/kubeconfig.ps1)
+kubeconfig*.yaml
+*.kubeconfig
+fleetpulse.yaml

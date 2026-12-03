@@ -1,0 +1,106 @@
+# BUILD_PLAN P3. Push to main touching apps/** -> build, scan, push 4 images (sha-<7>) -> bump gitops tags.
+# No static AWS keys: GitHub OIDC -> role fleetpulse-ci (trust: repo:<owner>/fleetpulse:ref:refs/heads/main).
+# Do NOT add `environment:` to these jobs: it changes the OIDC `sub` and the role trust stops matching.
+# Repo variables (gh variable set): AWS_CI_ROLE_ARN, ECR_REGISTRY.
+name: release
+on:
+  push:
+    branches: [main]
+    paths: ["apps/**"]
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: write
+
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ap-southeast-1
+  ECR_REGISTRY: ${{ vars.ECR_REGISTRY }}
+  # P3: append @sha256:<digest> and record it in docs/STATUS.md -> Pinned versions.
+  BASE_IMAGE: python:3.12-slim
+  KUSTOMIZE_VERSION: "v5.8.3"
+  TRIVY_DB_REPOSITORY: public.ecr.aws/aquasecurity/trivy-db
+
+jobs:
+  image:
+    # Skipped (not failed) until P2 is applied and the repo variables exist; `bump` is then skipped too.
+    if: vars.AWS_CI_ROLE_ARN != '' && vars.ECR_REGISTRY != ''
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: true
+      matrix:
+        service: [simulator, receiver, processor, fleet-map]
+    env:
+      SERVICE: ${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - id: meta
+        run: echo "tag=sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_CI_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - id: exists
+        name: skip if the tag already exists (immutable tags make re-runs safe)
+        env: {TAG: "${{ steps.meta.outputs.tag }}"}
+        run: |
+          if aws ecr describe-images --repository-name "fleetpulse/${SERVICE}" --image-ids "imageTag=${TAG}" >/dev/null 2>&1; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"; echo "fleetpulse/${SERVICE}:${TAG} already in ECR, skipping"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: build
+        if: steps.exists.outputs.skip != 'true'
+        env: {TAG: "${{ steps.meta.outputs.tag }}"}
+        run: |
+          docker build --pull --build-arg "BASE_IMAGE=${BASE_IMAGE}" --build-arg "APP_VERSION=${TAG}" \
+            -t "${ECR_REGISTRY}/fleetpulse/${SERVICE}:${TAG}" "apps/${SERVICE}"
+      - name: trivy image scan (CRITICAL gate)
+        if: steps.exists.outputs.skip != 'true'
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ env.ECR_REGISTRY }}/fleetpulse/${{ matrix.service }}:${{ steps.meta.outputs.tag }}
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+      - name: push
+        if: steps.exists.outputs.skip != 'true'
+        env: {TAG: "${{ steps.meta.outputs.tag }}"}
+        run: |
+          aws ecr get-login-password --region "$AWS_REGION" | docker login --username AWS --password-stdin "$ECR_REGISTRY"
+          docker push "${ECR_REGISTRY}/fleetpulse/${SERVICE}:${TAG}"
+
+  bump:
+    needs: image
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {ref: main}
+      - name: install kustomize (pinned)
+        run: |
+          mkdir -p "$HOME/bin"
+          curl -fsSL "https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2F${KUSTOMIZE_VERSION}/kustomize_${KUSTOMIZE_VERSION}_linux_amd64.tar.gz" | tar -xz -C "$HOME/bin" kustomize
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+      - name: set image tags in gitops and push (retries, can race demo-release.ps1)
+        run: |
+          TAG="sha-${GITHUB_SHA::7}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          (cd gitops/fleet/base && for svc in simulator receiver processor fleet-map; do
+            kustomize edit set image "fleetpulse/${svc}=${ECR_REGISTRY}/fleetpulse/${svc}:${TAG}"
+          done)
+          if git diff --quiet; then echo "tags already ${TAG}"; exit 0; fi
+          git commit -am "chore(gitops): images ${TAG} [skip ci]"
+          # Only the images block changes here and demo-release.ps1 only touches the release patch, so a rebase never conflicts.
+          for i in 1 2 3; do
+            if git push origin HEAD:main; then exit 0; fi
+            echo "push rejected (attempt ${i}/3), rebasing"
+            sleep $((i * 5))
+            git pull --rebase origin main
+          done
+          exit 1

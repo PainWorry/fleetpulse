@@ -1,0 +1,96 @@
+# BUILD_PLAN P3. Runs on PRs (incl. forks: the repo is public) and pushes. Read-only token.
+# Actions are pinned to full commit SHAs (tags are mutable); versions recorded in docs/STATUS.md.
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHON_VERSION: "3.12"            # matches the python:3.12-slim runtime image
+  TERRAFORM_VERSION: "1.16.6"
+  KUSTOMIZE_VERSION: "v5.8.3"
+  KUBECONFORM_VERSION: "v0.8.0"
+  TRIVY_DB_REPOSITORY: public.ecr.aws/aquasecurity/trivy-db
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: {python-version: "${{ env.PYTHON_VERSION }}"}
+      - run: pip install -r apps/requirements-dev.txt
+      - run: ruff check apps scripts
+      - run: python scripts/check_manifests.py
+
+  test:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [simulator, receiver, processor, fleet-map]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: {python-version: "${{ env.PYTHON_VERSION }}"}
+      - run: pip install -r "apps/${SERVICE}/requirements.txt" -r apps/requirements-dev.txt
+        env: {SERVICE: "${{ matrix.service }}"}
+      - run: python -m pytest "apps/${SERVICE}"
+        env: {SERVICE: "${{ matrix.service }}"}
+
+  trivy-fs:
+    # DevSecOps gate: a CRITICAL, fixable CVE in any dependency fails the build.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+
+  terraform:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with: {terraform_version: "${{ env.TERRAFORM_VERSION }}", terraform_wrapper: false}
+      - run: terraform fmt -check -recursive infra
+      - name: validate (no backend, no credentials)
+        run: |
+          for d in infra/bootstrap infra/global infra/envs/k3s; do
+            terraform -chdir="$d" init -backend=false -input=false
+            terraform -chdir="$d" validate
+          done
+
+  manifests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - name: install kustomize + kubeconform (pinned)
+        run: |
+          mkdir -p "$HOME/bin"
+          curl -fsSL "https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2F${KUSTOMIZE_VERSION}/kustomize_${KUSTOMIZE_VERSION}_linux_amd64.tar.gz" | tar -xz -C "$HOME/bin" kustomize
+          curl -fsSL "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz" | tar -xz -C "$HOME/bin" kubeconform
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+      - name: kustomize build | kubeconform
+        run: |
+          CRDS='https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
+          kustomize build gitops/fleet/overlays/k3s > /tmp/fleet.yaml
+          kubeconform -strict -summary -schema-location default -schema-location "$CRDS" \
+            /tmp/fleet.yaml gitops/data gitops/apps gitops/bootstrap

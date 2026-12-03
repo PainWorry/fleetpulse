@@ -1,0 +1,44 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: simulator
+  labels: {app.kubernetes.io/name: simulator}
+spec:
+  selector: {app.kubernetes.io/name: simulator}
+  ports:
+    - {name: http, port: 8080, targetPort: http}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: simulator
+  labels: {app.kubernetes.io/name: simulator}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: simulator}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: simulator, fleetpulse/scrape: "true"}
+    spec:
+      securityContext: {runAsNonRoot: true}
+      containers:
+        - name: simulator
+          image: fleetpulse/simulator
+          ports:
+            - {name: http, containerPort: 8080}
+          env:
+            - {name: VEHICLE_COUNT, value: "50"}
+            - {name: INTERVAL_SECONDS, value: "1"}
+            - {name: RECEIVER_URL, value: http://receiver.fleet.svc:8080/v1/positions}
+            - {name: CENTER_LAT, value: "13.7563"}
+            - {name: CENTER_LON, value: "100.5018"}
+          readinessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 10
+          resources:
+            requests: {cpu: 50m, memory: 96Mi}
+            limits: {memory: 256Mi}

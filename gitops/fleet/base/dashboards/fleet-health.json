@@ -1,0 +1,66 @@
+{
+  "title": "Fleet Health",
+  "uid": "fleet-health",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "5s",
+  "time": {"from": "now-15m", "to": "now"},
+  "tags": ["fleetpulse"],
+  "panels": [
+    {
+      "type": "stat", "title": "Active vehicles", "gridPos": {"x": 0, "y": 0, "w": 4, "h": 4},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [{"refId": "A", "expr": "count(time() - max by (vehicle_id) (fleet_vehicle_last_seen_timestamp_seconds{namespace=\"fleet\"}) < 10)"}]
+    },
+    {
+      "type": "stat", "title": "Silent vehicles (> 30 s)", "gridPos": {"x": 4, "y": 0, "w": 4, "h": 4},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}, {"color": "red", "value": 1}]}}},
+      "targets": [{"refId": "A", "expr": "count(time() - max by (vehicle_id) (fleet_vehicle_last_seen_timestamp_seconds{namespace=\"fleet\"}) > 30) or vector(0)"}]
+    },
+    {
+      "type": "table", "title": "Version per service", "gridPos": {"x": 8, "y": 0, "w": 8, "h": 4},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [{"refId": "A", "format": "table", "instant": true, "expr": "count by (container, version) (fleet_app_info{namespace=\"fleet\"})"}]
+    },
+    {
+      "type": "stat", "title": "Rollout phase", "gridPos": {"x": 16, "y": 0, "w": 4, "h": 4},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "options": {"reduceOptions": {"calcs": ["lastNotNull"]}, "textMode": "name"},
+      "targets": [{"refId": "A", "legendFormat": "{{phase}}", "expr": "max by (phase) (rollout_info{exported_namespace=\"fleet\", name=\"processor\"}) == 1"}]
+    },
+    {
+      "type": "gauge", "title": "SLO error budget remaining (1 h)", "gridPos": {"x": 20, "y": 0, "w": 4, "h": 4},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"unit": "percentunit", "min": 0, "max": 1}},
+      "targets": [{"refId": "A", "expr": "clamp_min(1 - (1 - sum(rate(fleet_e2e_latency_seconds_bucket{namespace=\"fleet\",le=~\"5(\\\\.0)?\"}[1h])) / sum(rate(fleet_e2e_latency_seconds_count{namespace=\"fleet\"}[1h]))) / 0.01, 0)"}]
+    },
+    {
+      "type": "timeseries", "title": "Points/s: sent vs received vs processed", "gridPos": {"x": 0, "y": 4, "w": 12, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [
+        {"refId": "A", "legendFormat": "sent", "expr": "sum(rate(fleet_points_sent_total{namespace=\"fleet\"}[1m]))"},
+        {"refId": "B", "legendFormat": "received", "expr": "sum(rate(fleet_points_received_total{namespace=\"fleet\"}[1m]))"},
+        {"refId": "C", "legendFormat": "processed", "expr": "sum(rate(fleet_points_processed_total{namespace=\"fleet\"}[1m]))"}
+      ]
+    },
+    {
+      "type": "timeseries", "title": "E2E latency p95: stable vs canary (by pod-template hash)", "gridPos": {"x": 12, "y": 4, "w": 12, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"unit": "s"}},
+      "targets": [{"refId": "A", "legendFormat": "{{rollouts_pod_template_hash}}", "expr": "histogram_quantile(0.95, sum by (le, rollouts_pod_template_hash) (rate(fleet_e2e_latency_seconds_bucket{namespace=\"fleet\"}[1m])))"}]
+    },
+    {
+      "type": "timeseries", "title": "Device age p95", "gridPos": {"x": 0, "y": 12, "w": 12, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"unit": "s"}},
+      "targets": [{"refId": "A", "legendFormat": "p95", "expr": "histogram_quantile(0.95, sum by (le) (rate(fleet_device_age_seconds_bucket{namespace=\"fleet\"}[1m])))"}]
+    },
+    {
+      "type": "table", "title": "Silent vehicles", "gridPos": {"x": 12, "y": 12, "w": 12, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"unit": "s"}},
+      "targets": [{"refId": "A", "format": "table", "instant": true, "expr": "sort_desc(time() - max by (vehicle_id) (fleet_vehicle_last_seen_timestamp_seconds{namespace=\"fleet\"}) > 10)"}]
+    }
+  ]
+}

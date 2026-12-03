@@ -1,0 +1,2 @@
+- {op: add, path: /spec/template/spec/containers/0/env/-, value: {name: APP_VERSION, value: v1.0.0}}
+- {op: add, path: /spec/template/spec/containers/0/env/-, value: {name: PROCESS_DELAY_MS, value: "0"}}
