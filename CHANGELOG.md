@@ -4,6 +4,13 @@ All notable changes to this showcase are recorded here. Newest first.
 
 ## 2026-12-04
 
+### Rehearsal 1 (live, 11:55–12:01 local)
+- Full DEMO.md run passed: VehicleSilent fire/resolve, good canary promoted, bad canary auto-aborted on `e2e-p95`, `RolloutAborted` fired, revert Healthy in 11 s, `down.ps1` clean. Evidence in `docs/STATUS.md` P7/P9.
+- Telegram: Alertmanager sent 4 notifications, 0 failed. Phone receipt pending user confirmation.
+
+### Fixed (up.ps1 Telegram routing race)
+- `up.ps1` waited only for the AlertmanagerConfig CRD to exist, then `secrets.ps1` applied 2 s after it became Established; the Secret was created but the AlertmanagerConfig was rejected (exit 1). `up.ps1` now waits until the kind can be listed; `secrets.ps1` retries the apply up to 6×; `Invoke-Native`/`Test-Native` reset `$LASTEXITCODE` so a missing executable reports the real error (`ab4a1ab`).
+
 ### Added (P9 demo kit, offline part)
 - `docs/DEMO.md`: 5-minute script from BUILD_PLAN §7 with exact commands, expected screens, §10 interview Q&A, cost note, and the open list (3 live rehearsals, backup recording, Telegram check).
 - `README.md`: links to the demo kit; price wording now points to the cost note instead of an unverified $/hr figure.

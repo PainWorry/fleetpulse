@@ -1,6 +1,6 @@
 # FleetPulse: Status
 
-**Environment state:** ⬜ DOWN since 2026-12-04 08:33 local (`down.ps1`: 13 resources destroyed; ECR images and state bucket remain).
+**Environment state:** ⬜ DOWN since 2026-12-04 12:01 local, after rehearsal 1 (`down.ps1`: 13 resources destroyed, no fleetpulse instance left; ECR images and state bucket remain). Cost Explorer month-to-date 2026-12-01..04: $0.00.
 
 ## Phases
 | Phase | Status | Evidence / notes |
@@ -12,9 +12,9 @@
 | P4 k3s cluster stack | ✅ | Node `i-0457828b82cb0bef0` (`m7i-flex.large`) up via `up.ps1` on 2026-12-04. Pod CIDR fixed (`--cluster-cidr=10.44.0.0/16`). Redpanda at 768M, Prometheus 512Mi request: all pods Running on the 8 GB node. Argo CD apps `argo-rollouts`, `data`, `fleet`, `kube-prometheus-stack`, `root` all Synced/Healthy at 08:20 local. |
 | P5 GitOps bootstrap | ✅ | Root app + 4 children applied by `bootstrap`/`up.ps1`; Argo CD syncs from `origin/main`. Argo CD refresh of `data` needed a manual operation reset once (see CHANGELOG). |
 | P6 Fleet workloads | ✅ | `gps.raw` created with 12 partitions, RF 1 (topics job after the admin-port fix). 4 processor pods 1/1 Ready, receiver 2/2, simulator, fleet-map, Valkey Running. |
-| P7 Observability & alerting | 🟡 | `RolloutAborted` verified firing in Prometheus during the bad release (`ALERTS` query, 08:24). Alertmanager routes to the `fleet-telegram` receiver (chat `978551182`) with no send errors in logs. **Telegram delivery not yet confirmed on the phone.** |
+| P7 Observability & alerting | 🟡 | `RolloutAborted` verified firing in Prometheus during the bad release (`ALERTS` query, 08:24). Alertmanager routes to the `fleet-telegram` receiver (chat `978551182`) with no send errors in logs. Rehearsal 1 (2026-12-04 11:56–12:00): `alertmanager_notifications_total{integration="telegram"}` = 4 (VehicleSilent firing + resolved, RolloutAborted firing + resolved), every `alertmanager_notifications_failed_total{integration="telegram"}` = 0, so the Telegram API accepted all sends. **Phone receipt: pending user confirmation.** |
 | P8 Progressive delivery | ✅ | Bad release `v1.2.0-bad` (commit `4f72d7c`): AnalysisRun `processor-6469454c5-2-2` failed on `e2e-p95` (2 failures > limit 1), Rollout aborted, stable kept serving (4/4 available). Reset via `git revert` (`7415a09`): Rollout Healthy. |
-| P9 Demo kit & rehearsal | 🟡 partial | `docs/DEMO.md` written (script, expected screens, Q&A, open list). README links it. Not done: 3 live rehearsals (need `up.ps1`, user approval), backup recording (user). |
+| P9 Demo kit & rehearsal | 🟡 1 of 3 rehearsals | `docs/DEMO.md` written (script, expected screens, Q&A, open list). README links it. **Rehearsal 1 ✅ (2026-12-04, 11:55–12:01):** baseline Healthy (no-op); silence 5 trucks → 5 VehicleSilent active at +43 s; good release `v1.1.0` (`af1568d`) promoted at +75 s, AnalysisRun `processor-76577bb8b8-2-2` Successful; restore → alerts resolved; bad release `v1.2.0-bad` (`e16456d`) auto-aborted at +42 s, AnalysisRun `processor-6469454c5-3-2` Failed on `e2e-p95` (2 > limit 1), `RolloutAborted` active at +64 s; `demo-reset` revert `da0b474` Healthy in 11 s; all 5 apps Synced/Healthy; `down.ps1` 13 destroyed. Found and fixed during it: up.ps1 applied Telegram routing before the AlertmanagerConfig kind was served (`ab4a1ab`). Not done: rehearsals 2 and 3, backup recording (user). |
 | P10 DynamoDB (optional) | ⬜ todo | |
 | P11 EKS overlay (later) | ⬜ todo | |
 
