@@ -14,7 +14,7 @@
 | P6 Fleet workloads | ✅ | `gps.raw` created with 12 partitions, RF 1 (topics job after the admin-port fix). 4 processor pods 1/1 Ready, receiver 2/2, simulator, fleet-map, Valkey Running. |
 | P7 Observability & alerting | 🟡 | `RolloutAborted` verified firing in Prometheus during the bad release (`ALERTS` query, 08:24). Alertmanager routes to the `fleet-telegram` receiver (chat `978551182`) with no send errors in logs. **Telegram delivery not yet confirmed on the phone.** |
 | P8 Progressive delivery | ✅ | Bad release `v1.2.0-bad` (commit `4f72d7c`): AnalysisRun `processor-6469454c5-2-2` failed on `e2e-p95` (2 failures > limit 1), Rollout aborted, stable kept serving (4/4 available). Reset via `git revert` (`7415a09`): Rollout Healthy. |
-| P9 Demo kit & rehearsal | ⬜ todo | |
+| P9 Demo kit & rehearsal | 🟡 partial | `docs/DEMO.md` written (script, expected screens, Q&A, open list). README links it. Not done: 3 live rehearsals (need `up.ps1`, user approval), backup recording (user). |
 | P10 DynamoDB (optional) | ⬜ todo | |
 | P11 EKS overlay (later) | ⬜ todo | |
 
@@ -68,7 +68,7 @@ SHAs were resolved with `git ls-remote` on 2026-12-04 (latest release tag of eac
 ## Cost log
 | Date | Hours up | Est. cost | Notes |
 |---|---|---|---|
-| 2026-12-04 | ~1.5 h so far (07:51 to 08:30 local, one node) | not measured | Real cost is in Cost Explorer and the `fleetpulse-monthly` budget; not checked yet. |
+| 2026-12-04 | ~1.5 h so far (07:51 to 08:30 local, one node) | not measured | Real cost is in Cost Explorer and the `fleetpulse-monthly` budget. Checked 2026-12-04: month-to-date about $0, budget `fleetpulse-monthly` limit $10, actual $0. |
 
 ## Review log
 | Date | Reviewer | Verdict | Outcome |

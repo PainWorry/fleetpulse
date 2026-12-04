@@ -4,6 +4,11 @@ All notable changes to this showcase are recorded here. Newest first.
 
 ## 2026-12-04
 
+### Added (P9 demo kit, offline part)
+- `docs/DEMO.md`: 5-minute script from BUILD_PLAN §7 with exact commands, expected screens, §10 interview Q&A, cost note, and the open list (3 live rehearsals, backup recording, Telegram check).
+- `README.md`: links to the demo kit; price wording now points to the cost note instead of an unverified $/hr figure.
+- Not done: live rehearsals (need `up.ps1`, costs money, needs approval) and the backup screen recording.
+
 ### Fixed (cluster networking, found on first up.ps1 run)
 - Root cause: VPC `10.42.0.0/16` overlapped k3s's default pod CIDR `10.42.0.0/16`. The VPC DNS resolver (`10.42.0.2`) was unreachable from pods, so CoreDNS could not resolve `github.com` (Argo CD root app: `ComparisonError`), and `metrics-server` timed out against `10.43.0.1:443`.
 - Fix (local, not yet applied): `infra/envs/k3s/user_data.sh.tftpl` adds `--cluster-cidr=10.44.0.0/16`. VPC unchanged. user_data is in `ignore_changes`, so the node must be replaced: `terraform plan` shows 1 add / 1 destroy on `aws_instance.node` only.

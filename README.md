@@ -19,9 +19,9 @@ git push → GitHub Actions (tests · Trivy gate · build) → Amazon ECR → gi
 |---|---|
 | Build plan | [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md) |
 | Progress | [docs/STATUS.md](docs/STATUS.md) |
-| Demo script | `docs/DEMO.md` (Phase 9) |
+| Demo script and Q&A | [docs/DEMO.md](docs/DEMO.md) |
 
-Runs on a single disposable EC2 instance (~$0.22/hr) created and destroyed with Terraform.
+Runs on a single disposable EC2 instance (`m7i-flex.large`, 8 GB) created and destroyed with Terraform. Hourly price: see [docs/DEMO.md](docs/DEMO.md#cost) (to be verified).
 
 ## Repo map
 | Path | What |
