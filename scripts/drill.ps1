@@ -2,7 +2,7 @@
 # Serves http://localhost:8090 (laptop only). Every API call needs the token printed at start.
 # Buttons call the existing scripts (demo-silence, demo-release, demo-reset), so the logic stays in one place.
 # Use Windows PowerShell 5.1. Keep this file ASCII only.
-param([int]$Port = 8090)
+param([int]$Port = 8090, [switch]$NoBrowser)
 . "$PSScriptRoot\_common.ps1"
 
 $projectRoot = Split-Path -Parent $PSScriptRoot
@@ -163,7 +163,8 @@ function Handle-Request($Ctx) {
                 return
             }
             if (-not $actions.ContainsKey($name)) { Send-Json $Ctx 400 @{ error = "unknown action: $name" }; return }
-            if ($actions[$name].Push -and $body.confirmed -ne $true) {
+            $confirmed = ($body.PSObject.Properties.Name -contains 'confirmed') -and ($body.confirmed -eq $true)
+            if ($actions[$name].Push -and -not $confirmed) {
                 Send-Json $Ctx 400 @{ error = 'This action pushes to main. Confirm first.' }
                 return
             }
@@ -267,9 +268,10 @@ $prefix = "http://localhost:$Port/"
 $listener = New-Object System.Net.HttpListener
 $listener.Prefixes.Add($prefix)
 $listener.Start()
-Write-Log "Drill console: $prefix?t=$token"
+$url = "${prefix}?t=$token"
+Write-Log "Drill console: $url"
 Write-Log 'Keep this window open. Press Ctrl+C to stop.'
-try { Start-Process "$prefix?t=$token" } catch { }
+if (-not $NoBrowser) { try { Start-Process $url } catch { } }
 try {
     while ($listener.IsListening) {
         $ctx = $listener.GetContext()

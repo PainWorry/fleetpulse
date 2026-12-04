@@ -92,7 +92,7 @@ Items tagged [verify] in BUILD_PLAN. Record the result here while building.
 | kustomize `images` transformer rewrites the Rollout's container image | §4.8 / P6 | |
 | Alertmanager `telegramConfigs.message`, `parseMode`, `emailConfigs.html`/`headers`/`authPassword` in the pinned CRD | §4.7 | Not checked yet. Needs a live `up.ps1` run (step 6). |
 | Alertmanager template `| html`, `index .Alerts 0`, `.StartsAt.Format` render | §4.7 | Not rendered yet. `amtool` is not installed locally. Check with the test alert in step 6. |
-| Local drill console binds `http://localhost:8090` without admin | §4.7a | Not checked yet. Check on first start of `drill.ps1`. |
+| Local drill console binds `http://localhost:8090` without admin | §4.7a | **OK (2026-12-04).** Non-admin `HttpListener` on `http://localhost:8090/` starts and serves. |
 | Alertmanager service name `kps-alertmanager`, port 9093 (used by the test alert) | §4.7a | Not checked yet. Check with `kubectl -n monitoring get svc` in step 6. |
 
 ## Build log: alerts and drill console (local checks, no cost)
@@ -102,5 +102,10 @@ Items tagged [verify] in BUILD_PLAN. Record the result here while building.
 - `scripts/up.ps1`: fails fast on the 5 env vars.
 - `scripts/drill.ps1`: new. Localhost:8090, token, confirm on push actions, one action at a time, test alert via port-forward to Alertmanager.
 - Local checks: PowerShell parse OK for the 3 scripts; ASCII only; `kubectl kustomize gitops/fleet/base` OK; `check_manifests.py` all ok; `pytest` processor 5 passed, fleet-map 5 passed; `ruff check apps` passed.
-- Not done: live drill console HTTP test (permission denied for the test run); `kubectl kustomize` of the template is not applicable (embedded by script).
+- Not done: `kubectl kustomize` of the template is not applicable (embedded by script).
+- Drill console HTTP test, cluster down (2026-12-04): 2 bugs found and fixed in `drill.ps1`.
+  - Crash at start: `"$prefix?t=$token"` reads as variable `prefix?t` (StrictMode error). Now `"${prefix}?t=$token"`.
+  - Push guard returned 500 when `confirmed` was missing (StrictMode on a missing property). Now 400; the push never ran in either case.
+  - Added `-NoBrowser` for headless tests.
+  - Results: page without token 403, with token 200; `/api/status` without token 403, with token 200 and `clusterReachable=false` (no crash); unknown path 404; `bad` unconfirmed, `reset` with `confirmed:false`, unknown action: all 400. Parse OK, ASCII only.
 - Step 6 (live test: `up.ps1`, test alert, both cases, screenshots) waits for the user's go. It costs money.
