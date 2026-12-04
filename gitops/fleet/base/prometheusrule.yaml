@@ -1,4 +1,6 @@
 # §4.6. Annotations must not contain < > & (Telegram HTML parse mode, §4.7).
+# Every rule has: summary (what happened), impact (who is affected), dashboard_url (local link, demo laptop only),
+# runbook_url (GitHub link, opens on a phone). next_step is optional and shown when present.
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
@@ -13,7 +15,10 @@ spec:
           for: 10s
           labels: {severity: warning, team: fleetpulse, namespace: fleet}
           annotations:
-            summary: "Vehicle {{ $labels.vehicle_id }} silent for over 30 s"
+            summary: "Trucks stopped sending GPS positions for more than 30 seconds"
+            impact: "Their pins on the map are out of date (grey). Positions resume when the trucks reconnect."
+            next_step: "Check whether the trucks are still online. Restore them in the drill console if this is a demo."
+            dashboard_url: http://localhost:3000/d/fleet-health
             description: "No position stored for {{ $labels.vehicle_id }} in the last {{ $value | humanizeDuration }}."
             runbook_url: https://github.com/PainWorry/fleetpulse/blob/main/docs/runbooks/VehicleSilent.md
         - alert: IngestStopped
@@ -23,7 +28,10 @@ spec:
           for: 3m
           labels: {severity: critical, team: fleetpulse, namespace: fleet}
           annotations:
-            summary: "Receiver accepted no GPS points for 3 minutes"
+            summary: "The receiver has accepted no GPS points for 3 minutes"
+            impact: "No truck positions are being stored. The map and all freshness checks are stale."
+            next_step: "Check the receiver pods and the ingest path on the dashboard."
+            dashboard_url: http://localhost:3000/d/fleet-health
             description: "fleet_points_received_total is flat or missing in namespace fleet."
             runbook_url: https://github.com/PainWorry/fleetpulse/blob/main/docs/runbooks/IngestStopped.md
         - alert: TelemetryFreshnessSLOBurn
@@ -36,7 +44,10 @@ spec:
           for: 1m
           labels: {severity: critical, team: fleetpulse, namespace: fleet}
           annotations:
-            summary: "Telemetry freshness SLO burning fast (99 pct within 5 s)"
+            summary: "Positions are arriving late: the 99 pct within 5 s target is burning fast"
+            impact: "Trucks are still reporting, but positions on the map are older than the agreed freshness."
+            next_step: "Check the latency panel on the dashboard. Recent release or load changes are the first suspects."
+            dashboard_url: http://localhost:3000/d/fleet-health
             description: "Error budget burn rate is above 14.4x on both the 5m and 1m windows (demo-shrunk windows)."
             runbook_url: https://github.com/PainWorry/fleetpulse/blob/main/docs/runbooks/TelemetryFreshnessSLOBurn.md
         - alert: RolloutAborted
@@ -45,6 +56,9 @@ spec:
           expr: max by (exported_namespace, name) (rollout_info{exported_namespace="fleet", phase=~"Abort|Degraded"}) == 1
           labels: {severity: critical, team: fleetpulse, namespace: fleet}
           annotations:
-            summary: "Rollout {{ $labels.name }} aborted, stable version still serving"
+            summary: "New release {{ $labels.name }} was stopped automatically because it was slower than allowed"
+            impact: "None for most trucks. The previous version is still serving."
+            next_step: "Check the rollouts dashboard. Revert the release in Git, or press Reset in the drill console."
+            dashboard_url: http://localhost:3100/rollouts/fleet
             description: "Canary analysis failed and Argo Rollouts scaled the canary down. Revert the release in Git."
             runbook_url: https://github.com/PainWorry/fleetpulse/blob/main/docs/runbooks/RolloutAborted.md

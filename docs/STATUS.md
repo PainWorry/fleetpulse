@@ -90,3 +90,17 @@ Items tagged [verify] in BUILD_PLAN. Record the result here while building.
 | ecr-credential-provider download URL | P4 | |
 | kps chart: `prometheusOperator.tls.enabled: false` needed with webhooks off | §4.10 | |
 | kustomize `images` transformer rewrites the Rollout's container image | §4.8 / P6 | |
+| Alertmanager `telegramConfigs.message`, `parseMode`, `emailConfigs.html`/`headers`/`authPassword` in the pinned CRD | §4.7 | Not checked yet. Needs a live `up.ps1` run (step 6). |
+| Alertmanager template `| html`, `index .Alerts 0`, `.StartsAt.Format` render | §4.7 | Not rendered yet. `amtool` is not installed locally. Check with the test alert in step 6. |
+| Local drill console binds `http://localhost:8090` without admin | §4.7a | Not checked yet. Check on first start of `drill.ps1`. |
+| Alertmanager service name `kps-alertmanager`, port 9093 (used by the test alert) | §4.7a | Not checked yet. Check with `kubectl -n monitoring get svc` in step 6. |
+
+## Build log: alerts and drill console (local checks, no cost)
+- BUILD_PLAN §4.6, §4.7, §4.7a updated. Two-child route recorded (a single `continue` route would drop the email child).
+- `gitops/platform/alert-message.tmpl` added. Annotations `impact`, `dashboard_url`, `next_step` added to all four rules; VehicleSilent summary no longer names one truck.
+- `scripts/secrets.ps1`: reads 5 env vars, validates formats, embeds the template, adds Secret `alert-email` and email receiver.
+- `scripts/up.ps1`: fails fast on the 5 env vars.
+- `scripts/drill.ps1`: new. Localhost:8090, token, confirm on push actions, one action at a time, test alert via port-forward to Alertmanager.
+- Local checks: PowerShell parse OK for the 3 scripts; ASCII only; `kubectl kustomize gitops/fleet/base` OK; `check_manifests.py` all ok; `pytest` processor 5 passed, fleet-map 5 passed; `ruff check apps` passed.
+- Not done: live drill console HTTP test (permission denied for the test run); `kubectl kustomize` of the template is not applicable (embedded by script).
+- Step 6 (live test: `up.ps1`, test alert, both cases, screenshots) waits for the user's go. It costs money.

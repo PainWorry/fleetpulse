@@ -207,8 +207,13 @@ UIs are reached with `kubectl port-forward` through the tunnel (`scripts/ui.ps1`
   The series lives as long as the truck is in `fleet:vehicles`, which is never cleared.
 
 ### 4.6 Alerts: PrometheusRule `fleet-alerts` (namespace `fleet`)
-Every rule carries labels `team: fleetpulse` and `namespace: fleet`, plus `annotations.runbook_url` →
-`https://github.com/<owner>/fleetpulse/blob/main/docs/runbooks/<AlertName>.md`.
+Every rule carries labels `team: fleetpulse` and `namespace: fleet`, plus these annotations:
+- `summary`: one plain sentence saying what happened.
+- `impact`: one plain sentence saying who or what is affected.
+- `dashboard_url`: the **local** dashboard to check (`http://localhost:3000/d/fleet-health`, or `http://localhost:3100/rollouts/fleet` for RolloutAborted). Works only on the demo laptop.
+- `runbook_url` → `https://github.com/<owner>/fleetpulse/blob/main/docs/runbooks/<AlertName>.md` (opens on a phone).
+
+Annotation text must not contain `<`, `>` or `&` (Telegram HTML, §4.7). Message layout is defined by `gitops/platform/alert-message.tmpl` (§4.7).
 
 ```yaml
 groups:
@@ -269,8 +274,26 @@ spec:
       chatID: <int64 from $env:TELEGRAM_CHAT_ID>
       sendResolved: true
 ```
-Only `team=fleetpulse` alerts reach the phone. Watchdog and the chart's default alerts go to the null receiver.
-Telegram parses messages as HTML by default: alert annotations and runbook URLs must not contain `<`, `>` or `&`, or `sendMessage` returns 400 and the alert is lost.
+Only `team=fleetpulse` alerts reach the phone or the inbox. Watchdog and the chart's default alerts go to the null receiver.
+
+**Two channels, one message.** Telegram and email both render `gitops/platform/alert-message.tmpl`. The same alert text goes to both.
+- Route: top route `receiver: telegram`; children `[{receiver: telegram, continue: true}, {receiver: email}]`. Both children match every alert. `continue: true` lets the alert fall through to the email child. Without it, only Telegram sends.
+- Template delivery: `scripts/secrets.ps1` reads `gitops/platform/alert-message.tmpl` and embeds it as YAML block scalars (`message`, `html`). No `kps-values` change, so no `templateFiles` [verify not needed].
+- Telegram: `parseMode: HTML`, `message` = the template. Values are escaped with `| html` in the template.
+- Email: `to` = `$env:ALERT_EMAIL_TO`, `from` = `$env:ALERT_SMTP_USER`, `smarthost: smtp.gmail.com:587`, `requireTLS: true`, `authUsername` = `$env:ALERT_SMTP_USER`, `authPassword` = Secret `alert-email` key `password` (from `$env:ALERT_SMTP_PASSWORD`, spaces removed). `headers.Subject` = `[FleetPulse][<STATUS>] <alert name>`. `html` and `text` = the template.
+- The Gmail app password is created by the user in their Google account. No credential is created by Claude or by the scripts.
+- Env vars checked by `up.ps1` before anything costs money: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `ALERT_EMAIL_TO`, `ALERT_SMTP_USER`, `ALERT_SMTP_PASSWORD`.
+- Timestamps in messages are UTC (Alertmanager templates have no time zone function). [verify]
+
+Telegram parses messages as HTML by default: alert annotations and runbook URLs must not contain `<`, `>` or `&`, or `sendMessage` returns 400 and the alert is lost. Templates escape values with `| html`.
+[verify] Alertmanager and the CRD field names (`message`, `parseMode`, `html`, `text`, `headers`, `authPassword`, `continue`) against the pinned version before relying on them.
+
+#### 4.7a Drill console (`scripts/drill.ps1`, local only)
+- Serves `http://localhost:8090/?t=<token>` with HttpListener. Listens on localhost only. Every API call needs the token header.
+- Buttons: Silence 5 trucks, Restore trucks, Ship good release, Ship bad release, Reset, Send test alert.
+- Push buttons (good, bad, reset) ask for confirmation in the browser first.
+- Test alert: POST to Alertmanager (`kps-alertmanager` port-forward) with labels `team=fleetpulse`, `alertname=DrillTestAlert`. Reaches phone and inbox without touching the fleet.
+- One action at a time. Action output goes to the log panel.
 
 ### 4.8 Releases and canary
 - **CI** changes only image tags (`kustomize edit set image` in `gitops/fleet/base/kustomization.yaml`).

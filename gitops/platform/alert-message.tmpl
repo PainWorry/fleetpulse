@@ -1,0 +1,10 @@
+{{ if eq .Status "firing" }}<b>[ALERT]</b>{{ else }}<b>[RESOLVED]</b>{{ end }} <b>{{ .GroupLabels.alertname | html }}</b>
+{{ with index .Alerts 0 }}<b>What happened:</b> {{ .Annotations.summary | html }}
+<b>Impact:</b> {{ .Annotations.impact | html }}
+{{ with .Annotations.next_step }}<b>Next step:</b> {{ . | html }}
+{{ end }}<b>Started (UTC):</b> {{ .StartsAt.Format "2006-01-02 15:04:05" }}
+<b>Check the dashboard:</b> {{ .Annotations.dashboard_url | html }}
+<b>Runbook:</b> {{ .Annotations.runbook_url | html }}
+{{ if .Labels.vehicle_id }}<b>Trucks ({{ len $.Alerts }}):</b>
+{{ range $.Alerts }}- {{ .Labels.vehicle_id | html }}
+{{ end }}{{ end }}{{ end }}

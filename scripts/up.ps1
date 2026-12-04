@@ -5,7 +5,10 @@ param([int]$DeadManMinutes = 240)
 $started = Get-Date
 
 # 1. Fail fast before anything costs money.
-if (-not $env:TELEGRAM_BOT_TOKEN -or -not $env:TELEGRAM_CHAT_ID) { throw 'set $env:TELEGRAM_BOT_TOKEN and $env:TELEGRAM_CHAT_ID first' }
+# Fail before anything costs money: alerts must be able to reach Telegram and email.
+$alertVars = 'TELEGRAM_BOT_TOKEN', 'TELEGRAM_CHAT_ID', 'ALERT_EMAIL_TO', 'ALERT_SMTP_USER', 'ALERT_SMTP_PASSWORD'
+$missing = $alertVars | Where-Object { -not [Environment]::GetEnvironmentVariable($_) }
+if ($missing) { throw "set these env vars first: $($missing -join ', ')" }
 Assert-K3sStack
 
 function Get-ParamVersion {
