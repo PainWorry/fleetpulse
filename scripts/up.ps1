@@ -73,8 +73,12 @@ Write-Host ''
 & "$PSScriptRoot\bootstrap.ps1"
 
 # 5. Alert routing needs the kps CRDs; then wait for every app.
-Wait-Until -What 'namespace monitoring + AlertmanagerConfig CRD' -TimeoutSec 900 -IntervalSec 10 -Condition {
-    (Test-Native { kubectl get namespace monitoring }) -and (Test-Native { kubectl get crd alertmanagerconfigs.monitoring.coreos.com })
+# A CRD that merely exists is not served yet: wait for Established AND for the API to list the kind
+# (a fresh CRD showed Established 4 s after creation; applying in between fails with "no matches for kind").
+Wait-Until -What 'namespace monitoring + AlertmanagerConfig CRD served' -TimeoutSec 900 -IntervalSec 10 -Condition {
+    (Test-Native { kubectl get namespace monitoring }) -and
+    (Test-Native { kubectl wait --for=condition=Established --timeout=5s crd/alertmanagerconfigs.monitoring.coreos.com }) -and
+    (Test-Native { kubectl -n monitoring get alertmanagerconfigs.monitoring.coreos.com })
 } -OnTimeout { kubectl -n argocd get applications }
 & "$PSScriptRoot\secrets.ps1"
 

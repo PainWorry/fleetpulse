@@ -24,12 +24,14 @@ New-Item -ItemType Directory -Force $StateDir | Out-Null
 # Native stderr (git progress, helm notes) must not become a terminating error under EAP=Stop: relax EAP around the call, keep the exit-code check.
 function Invoke-Native([scriptblock]$Cmd) {
     $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    $global:LASTEXITCODE = 0   # StrictMode: defined even if the command never starts
     try { & $Cmd } finally { $ErrorActionPreference = $prev }
     if ($LASTEXITCODE -ne 0) { throw "native command failed ($LASTEXITCODE): $Cmd" }
 }
 # Polling: true/false, never throws.
 function Test-Native([scriptblock]$Cmd) {
     $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    $global:LASTEXITCODE = 0
     try { & $Cmd | Out-Null } finally { $ErrorActionPreference = $prev }
     return ($LASTEXITCODE -eq 0)
 }

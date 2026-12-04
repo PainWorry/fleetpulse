@@ -35,5 +35,13 @@ spec:
 "@ -replace "`r`n", "`n"
 
 # Piped through stdin so the token never appears in a process command line.
-Invoke-Native { $yaml | kubectl apply -f - }
+# Retried: right after Argo CD installs kps, the AlertmanagerConfig kind can take seconds to be served
+# ("no matches for kind"); kubectl apply is idempotent. kubectl's own error stays visible on stderr.
+$attempts = 6
+for ($i = 1; $i -le $attempts; $i++) {
+    if (Test-Native { $yaml | kubectl apply -f - }) { break }
+    if ($i -eq $attempts) { throw "kubectl apply of Telegram routing failed $attempts times; see the kubectl error above" }
+    Write-Log "apply failed (attempt $i/$attempts); retrying in 10 s"
+    Start-Sleep -Seconds 10
+}
 Write-Log 'Telegram routing applied (namespace monitoring)'
