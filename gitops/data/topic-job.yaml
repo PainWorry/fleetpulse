@@ -21,7 +21,8 @@ spec:
           args:
             - |
               set -euo pipefail
-              B="-X brokers=redpanda.fleet.svc:9092"
+              # Kafka API and admin API must both point at the Service; rpk defaults the admin API to localhost.
+              B="-X brokers=redpanda.fleet.svc:9092 -X admin.hosts=redpanda.fleet.svc:9644"
               until rpk cluster health $B | grep -q 'Healthy:.*true'; do sleep 2; done
               rpk cluster config set auto_create_topics_enabled false $B
               rpk topic describe gps.raw $B >/dev/null 2>&1 || rpk topic create gps.raw -p 12 -r 1 $B

@@ -45,7 +45,7 @@ spec:
             - start
             - --mode=dev-container
             - --smp=1
-            - --memory=1G
+            - --memory=768M
             - --reserve-memory=0M
             - --kafka-addr=internal://0.0.0.0:9092
             - --advertise-kafka-addr=internal://redpanda.fleet.svc.cluster.local:9092
@@ -62,8 +62,8 @@ spec:
             initialDelaySeconds: 30
             periodSeconds: 10
           resources:
-            requests: {cpu: 500m, memory: 1536Mi}
-            limits: {memory: 1536Mi}
+            requests: {cpu: 250m, memory: 1Gi}
+            limits: {memory: 1Gi}
           volumeMounts:
             - {name: data, mountPath: /var/lib/redpanda/data}
   volumeClaimTemplates:

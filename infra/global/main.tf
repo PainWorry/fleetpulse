@@ -78,10 +78,12 @@ data "aws_iam_policy_document" "ci_trust" {
       values   = ["sts.amazonaws.com"]
     }
     # main branch only; no GitHub `environment:` in release.yml (it would change `sub`).
+    # The repo uses GitHub immutable subject claims (oidc/customization/sub: use_immutable_subject=true),
+    # so `sub` is repo:<owner>@<owner_id>/<name>@<repo_id>:ref:refs/heads/main, not repo:<owner>/<name>:...
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:${var.github_repo}:ref:refs/heads/main"]
+      values   = [var.ci_oidc_subject]
     }
   }
 }

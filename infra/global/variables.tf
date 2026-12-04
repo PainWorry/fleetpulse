@@ -17,6 +17,11 @@ variable "github_repo" {
   }
 }
 
+variable "ci_oidc_subject" {
+  description = "Exact OIDC sub of the main-branch workflow run (immutable subject format). Read it with: gh api repos/<owner>/<name>/actions/oidc/customization/sub"
+  type        = string
+}
+
 variable "create_github_oidc_provider" {
   description = "false if the account already has the token.actions.githubusercontent.com provider"
   type        = bool

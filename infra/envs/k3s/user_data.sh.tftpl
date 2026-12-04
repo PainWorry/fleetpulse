@@ -31,7 +31,10 @@ providers:
 EOF
 
 # 4. k3s (pinned).
+# --cluster-cidr: k3s defaults to 10.42.0.0/16, which overlaps the VPC (10.42.0.0/16). The VPC DNS
+# resolver (10.42.0.2) and the node were unreachable from pods, so CoreDNS and metrics-server timed out.
 curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION="${k3s_version}" sh -s - server \
+  --cluster-cidr=10.44.0.0/16 \
   --disable traefik --disable servicelb --write-kubeconfig-mode 600
 
 # 5. Wait for the node (kubectl wait fails under set -e before the node registers).

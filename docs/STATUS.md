@@ -7,9 +7,9 @@
 |---|---|---|
 | P0 Workstation & accounts | 🟡 in progress | Have: git, gh, Terraform, AWS CLI, Python 3.13 (.venv). Missing: session-manager-plugin, kubectl, helm, kubectl-argo-rollouts, docker. AWS profile `fleetpulse` not created yet. Repo: public `PainWorry/fleetpulse` created 2026-12-04, first commit pushed; `OWNER` replaced in gitops repoURL/runbook_url. |
 | P1 Applications | 🟡 in progress | 4 apps + tests: 17 passed (pytest per app); `ruff check apps scripts` clean. Remaining: `docker build` (no local Docker → CI) and base image digest pin. |
-| P2 Terraform bootstrap & global | 🟡 applied (bootstrap + global) | Applied 2026-12-04: state bucket `fleetpulse-tfstate-2abea7`; ECR x4, budget, `fleetpulse-ci` role (`create_github_oidc_provider=false`: the account already had the GitHub OIDC provider). Remaining: `gh variable set` (approval), `envs/k3s` plan + apply (approval). |
-| P3 CI/CD pipelines | 🟡 code written | `ci.yml` (lint + `check_manifests.py`, pytest ×4, Trivy fs, terraform, kustomize → kubeconform), `release.yml` (OIDC, skip-if-exists, build → Trivy → push, bump with 3× push retry). Actions pinned to commit SHAs. YAML parses. Remaining: first real runs, base image digest, gate-proof branch. |
-| P4 k3s cluster stack | 🟡 code written | Terraform + user_data + all `scripts/*.ps1` (PS 5.1 parser: 0 errors; `_common.ps1` helpers smoke-tested offline). Remaining: pin k3s / ecr-credential-provider (+sha256), ⚠️ `up.ps1` (approval). |
+| P2 Terraform bootstrap & global | 🟡 applied (bootstrap + global) | Applied 2026-12-04: state bucket `fleetpulse-tfstate-2abea7`; ECR x4, budget, `fleetpulse-ci` role (`create_github_oidc_provider=false`: the account already had the GitHub OIDC provider). Repo variables set. 2026-12-04: CI role trust fixed for GitHub immutable OIDC subjects (`ci_oidc_subject`, applied, 1 changed). Remaining: `envs/k3s` apply (approval). |
+| P3 CI/CD pipelines | 🟡 code written | `ci.yml` (lint + `check_manifests.py`, pytest ×4, Trivy fs, terraform, kustomize → kubeconform), `release.yml` (OIDC, skip-if-exists, build → Trivy → push, bump with 3× push retry). Actions pinned to commit SHAs. YAML parses. `ci` green on `af350fd` (run 47230369128). `release` green after the trust fix (run 47230369126 re-run): `sha-af350fd` in ECR, bump commit `8ac5191` on `origin/main`. Remaining: gate-proof branch. |
+| P4 k3s cluster stack | 🟡 code written | Terraform + user_data + all `scripts/*.ps1` (PS 5.1 parser: 0 errors; `_common.ps1` helpers smoke-tested offline). Instance type `m7i-flex.large` (t3.xlarge rejected on this account). Remaining: trim stack to 8 GB; ⚠️ `envs/k3s` apply and `up.ps1` (approval). |
 | P5 GitOps bootstrap | 🟡 code written | root app + 4 children (waves −1/0/1/2), platform values. `bootstrap.ps1` refuses to run while `PIN-ME`/`OWNER` remain. |
 | P6 Fleet workloads | 🟡 code written | `scripts/check_manifests.py` passes: JSON6902 render gives each release var exactly once, labels/ports/probes/limits, image names match `images:`. `kubectl kustomize` not run yet (kubectl missing). |
 | P7 Observability & alerting | 🟡 code written | PrometheusRule, dashboard JSON (9 panels), `secrets.ps1`, 4 runbooks in `docs/runbooks/`. |
@@ -60,6 +60,9 @@ SHAs were resolved with `git ls-remote` on 2026-12-04 (latest release tag of eac
 | 2026-12-04 | CI Python 3.12 (matches runtime image), actions pinned by commit SHA | Tests run on the same minor version as prod; tags are mutable |
 | 2026-12-04 | `release.yml` image job gated on `vars.AWS_CI_ROLE_ARN`/`ECR_REGISTRY` being set | Pushes before P2 is applied show the release as skipped, not failed |
 | 2026-12-04 | GitHub repo is **public** | Portfolio piece for interviewers; no secrets or employer data in Git (enforced by CLAUDE.md hard rules) |
+| 2026-12-04 | CI role trust uses the immutable OIDC subject (`repo:<owner>@<id>/<name>@<id>:ref:refs/heads/main`) | Repo has `use_immutable_subject=true`; the old `repo:<owner>/<name>` subject was rejected at AssumeRoleWithWebIdentity |
+| 2026-12-04 | k3s node `m7i-flex.large` (8 GB) instead of `t3.xlarge` | `t3.xlarge` rejected as not Free Tier eligible on this account; cheapest Free Tier type with enough RAM. Stack must fit 8 GB |
+| 2026-12-04 | Trim for 8 GB: Prometheus req 512Mi / limit 1Gi; Redpanda `--memory=768M`, req 1Gi / limit 1Gi | Sum of memory requests now ~4 GB of ~7.5 GB allocatable; contract unchanged (processor 4 replicas). Redpanda at 768M is untested on the cluster |
 
 ## Review log
 | Date | Reviewer | Verdict | Outcome |

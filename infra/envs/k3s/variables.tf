@@ -9,8 +9,9 @@ variable "profile" {
 }
 
 variable "instance_type" {
-  type    = string
-  default = "t3.xlarge"
+  description = "Cheapest Free Tier eligible type with 8 GB RAM (t3.xlarge is rejected on this account). Stack resources are trimmed to fit."
+  type        = string
+  default     = "m7i-flex.large"
 }
 
 variable "use_spot" {
