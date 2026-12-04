@@ -47,7 +47,7 @@ Backup: if AWS or the Wi-Fi fails, play the recorded video and walk through the 
 
 | Moment | What the audience should see |
 |---|---|
-| Baseline | Argo CD apps Synced and Healthy; Grafana SLO panel near 100% within 5 s; 50 pins moving |
+| Baseline | Argo CD apps Synced and Healthy; Grafana "SLO error budget remaining (1 h)" gauge green; 50 pins moving |
 | Good release | Rollout steps 25% → 100% in the rollouts dashboard; AnalysisRun Successful; version label v1.1.0 |
 | Silenced trucks | 5 grey pins; one grouped VehicleSilent on Telegram |
 | Bad release | AnalysisRun Failed on `e2e-p95` (limit 1 failure); rollout Degraded/Aborted; stable replicas still available |
