@@ -6,6 +6,8 @@
 > If a contract must change, edit §4 first, then the code.
 > Items tagged **[verify]** depend on tool versions: confirm them against the pinned version's docs before relying on them.
 > v2 applied the first staff-architect review; v3 applies the re-review (3 blockers, 3 major, 9 minor). See `docs/STATUS.md` → Review log.
+> **v4 (2026-12-04)** records what the first real build changed: node `m7i-flex.large` (8 GB), pod CIDR `10.44.0.0/16`, Redpanda `768M`,
+> topic Job admin host, RolloutAborted `phase=~"Abort|Degraded"`, immutable OIDC subject. Live status: `docs/STATUS.md`. Replication steps: `docs/MANUAL_STEPS.md`.
 
 ---
 
@@ -78,7 +80,7 @@ GitHub Actions · `aws-actions/configure-aws-credentials` (OIDC, no static keys)
 ### 3.1 Data and control flow
 ```mermaid
 flowchart LR
-  subgraph EC2["EC2 t3.xlarge · k3s · ap-southeast-1 · NO inbound ports"]
+  subgraph EC2["EC2 m7i-flex.large (8 GB) · k3s · ap-southeast-1 · NO inbound ports"]
     subgraph fleet["ns: fleet"]
       SIM[simulator<br/>50 trucks] -->|HTTP batch| RCV[receiver<br/>stamps recv_ts]
       RCV -->|produce gps.raw · 12 partitions| RP[(Redpanda)]
@@ -113,7 +115,7 @@ flowchart LR
 |---|---|---|---|
 | `infra/bootstrap` | S3 state bucket (versioned, SSE, public-access block) | permanent | ~$0 |
 | `infra/global` | ECR repos ×4, GitHub OIDC provider + CI role, AWS Budget **$10** | permanent | cents |
-| `infra/envs/k3s` | VPC, 1 public subnet, IGW, SG (**no inbound**), IAM instance role, EC2, SSM parameter | **up/down per session** | ~$0.22/hr |
+| `infra/envs/k3s` | VPC, 1 public subnet, IGW, SG (**no inbound**), IAM instance role, EC2, SSM parameter | **up/down per session** | per hour: verify the `m7i-flex.large` price in ap-southeast-1 before quoting (see §8) |
 
 Design choices you can defend in the interview:
 - **Zero inbound ports.** kubectl reaches the API through an **SSM port-forwarding tunnel** over outbound 443. That works on guest Wi-Fi and needs no IP allow-listing or SSH.
@@ -151,6 +153,7 @@ UIs are reached with `kubectl port-forward` through the tunnel (`scripts/ui.ps1`
 | Grafana datasource uid | `prometheus` |
 | K8s labels on the 4 apps | `app.kubernetes.io/name=<service>`, `app.kubernetes.io/part-of=fleetpulse`, `fleetpulse/scrape="true"` |
 | Container port | named `http`, 8080, on all 4 apps |
+| Cluster CIDRs | VPC `10.42.0.0/16`; pods `10.44.0.0/16` (k3s `--cluster-cidr`); services: k3s default. **Pod and VPC ranges must not overlap**: the first build did, and DNS and metrics-server timed out |
 
 ### 4.2 Services (namespace `fleet`, HTTP port 8080; **all 4** expose `GET /healthz` and `GET /metrics`)
 | Service | Extra endpoints | Env vars (default) |
@@ -231,10 +234,11 @@ groups:
     for: 1m
     labels: {severity: critical, team: fleetpulse, namespace: fleet}
   - alert: RolloutAborted
-    expr: max by (exported_namespace, name) (rollout_info{exported_namespace="fleet", phase="Degraded"}) == 1
+    expr: max by (exported_namespace, name) (rollout_info{exported_namespace="fleet", phase=~"Abort|Degraded"}) == 1
     labels: {severity: critical, team: fleetpulse, namespace: fleet}
-    # [verify] that an aborted rollout reports phase="Degraded" and that the label is exported_namespace.
-    # Fallback: increase(rollout_events_total{exported_namespace="fleet",reason="RolloutAborted"}[2m]) > 0
+    # Verified 2026-12-04 on argo-rollouts 2.43.12: an aborted canary reports phase="Abort" (not "Degraded"); the regex covers both.
+    # The label exported_namespace is confirmed. Fallback if a future version changes it:
+    # increase(rollout_events_total{exported_namespace="fleet",reason="RolloutAborted"}[2m]) > 0
 ```
 - Burn-rate windows are shrunk for the demo (production: 1h/5m at 14.4 and 6h/30m at 6). Say so in the interview.
 - SLO budget panel window: 1 h.
@@ -379,7 +383,7 @@ fleetpulse/
 ├─ .github/workflows/  ci.yml  release.yml
 ├─ scripts/   _common.ps1 up.ps1 down.ps1 tunnel.ps1 kubeconfig.ps1 bootstrap.ps1 secrets.ps1 ui.ps1
 │             demo-silence.ps1 demo-release.ps1 demo-reset.ps1 cost-check.ps1
-└─ docs/      BUILD_PLAN.md STATUS.md DEMO.md runbooks/
+└─ docs/      BUILD_PLAN.md STATUS.md DEMO.md MANUAL_STEPS.md runbooks/
 ```
 
 ---
@@ -447,11 +451,11 @@ Each phase lists **Goal → Build → Done when**. Do not start a phase until th
 
 **Done when:**
 - A push to main gives green runs, 4 images in ECR, and a bot commit with the tags. Re-running the workflow also passes (skip path).
-- **Gate proof:** branch `demo/vulnerable-dep` adds `PyYAML==5.3.1` (CVE-2020-14343, CRITICAL [verify that Trivy flags it]) and `ci.yml` fails at Trivy. Save the run URL for the demo.
+- **Gate proof:** branch `demo/vulnerable-dep` (commit `d6221a1`) adds `PyYAML==5.3.1` (CVE-2020-14343, CRITICAL [verify that Trivy flags it]) and `ci.yml` fails at Trivy. Save the run URL for the demo.
 
 ### P4: k3s cluster stack (`infra/envs/k3s`)
 **Build**
-- VPC `10.42.0.0/16`, one public subnet, IGW and route. No NAT.
+- VPC `10.42.0.0/16`, one public subnet, IGW and route. No NAT. Pods use `10.44.0.0/16` (k3s `--cluster-cidr`), so the two ranges never overlap.
 - SG: **no inbound rules**; all outbound. Optional variable `api_allowed_cidr` (default `null`) adds 6443 from a /32 as a fallback only.
 - IAM instance role:
   - `AmazonSSMManagedInstanceCore` (AWS-managed; required for SSM).
@@ -459,7 +463,7 @@ Each phase lists **Goal → Build → Done when**. Do not start a phase until th
   - `ssm:PutParameter` on the exact parameter ARN.
 - EC2:
   - AMI from SSM `/aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id`.
-  - `t3.xlarge` (variable), 40 GB gp3 encrypted, `associate_public_ip_address = true`. Tag the root volume too (`root_block_device { tags = ... }`) so `cost-check.ps1` sees it.
+  - `m7i-flex.large` (variable; 8 GB, 2 vCPU; `t3.xlarge` was rejected on this account as not Free Tier eligible), 40 GB gp3 encrypted, `associate_public_ip_address = true`. Tag the root volume too (`root_block_device { tags = ... }`) so `cost-check.ps1` sees it.
   - IMDSv2 required, hop limit 1 (P10 raises it to 2 so pods can use the node role; see P10).
   - `instance_initiated_shutdown_behavior = "stop"`; variable `use_spot` (default false). With `use_spot = true` the spot request must be
     `persistent` with `instance_interruption_behavior = "stop"`; otherwise a stopped instance can't be started again.
@@ -553,14 +557,14 @@ Each phase lists **Goal → Build → Done when**. Do not start a phase until th
 
 ### P6: Fleet workloads
 **Build**
-- `gitops/data/redpanda.yaml`: StatefulSet `redpanda` (1 replica, 5 Gi PVC, memory limit ≥ **1.5Gi**), Service `redpanda` (9092), headless Service `redpanda-hl`. Args:
+- `gitops/data/redpanda.yaml`: StatefulSet `redpanda` (1 replica, 5 Gi PVC, memory limit **1Gi** on the 8 GB node; `--memory 768M`, about 160 MiB used under load), Service `redpanda` (9092), headless Service `redpanda-hl`. Args:
   ```
-  redpanda start --mode dev-container --smp 1 --memory 1G --reserve-memory 0M
+  redpanda start --mode dev-container --smp 1 --memory 768M --reserve-memory 0M
     --kafka-addr internal://0.0.0.0:9092
     --advertise-kafka-addr internal://redpanda.fleet.svc.cluster.local:9092
     --rpc-addr 0.0.0.0:33145 --advertise-rpc-addr redpanda-0.redpanda-hl.fleet.svc.cluster.local:33145
   ```
-- `gitops/data/topic-job.yaml`: Job annotated `argocd.argoproj.io/hook: Sync` and `argocd.argoproj.io/hook-delete-policy: BeforeHookCreation`. Script (B = `-X brokers=redpanda.fleet.svc:9092`):
+- `gitops/data/topic-job.yaml`: Job annotated `argocd.argoproj.io/hook: Sync` and `argocd.argoproj.io/hook-delete-policy: BeforeHookCreation`. Script (B = `-X brokers=redpanda.fleet.svc:9092 -X admin.hosts=redpanda.fleet.svc:9644`; rpk defaults the admin API to localhost, so without `admin.hosts` the health loop never ends. The `redpanda` Service must expose port 9644):
   ```
   until rpk cluster health $B | grep -q 'Healthy:.*true'; do sleep 2; done
   rpk cluster config set auto_create_topics_enabled false $B
@@ -632,7 +636,8 @@ Each phase lists **Goal → Build → Done when**. Do not start a phase until th
 - `demo-reset.ps1` → Healthy in < 1 min, and the alert resolves.
 
 ### P9: Demo kit and rehearsal
-**Build:** `docs/DEMO.md` (the §7 script with exact commands and expected screens), README with the diagram, a backup screen recording, and the §10 Q&A as speaker notes.
+**Build:** `docs/DEMO.md` (the §7 script with exact commands and expected screens), `docs/MANUAL_STEPS.md` (every manual step to rebuild, tagged YOU / SCRIPT / CHECK), README with the diagram, a backup screen recording, and the §10 Q&A as speaker notes.
+**Status 2026-12-04:** offline parts done. Open: 3 live rehearsals (need the user's go-ahead, `TELEGRAM_*` set in the same window as `up.ps1`), backup recording, Telegram phone check.
 **Done when:** 3 full rehearsals from `up.ps1` to `down.ps1`; the 5-minute part stays under 5:00; the video is saved.
 
 ### P10 (optional): DynamoDB data tier
@@ -658,7 +663,7 @@ Pods use the node role through IMDS, so P10 sets the IMDS **hop limit to 2** (th
 | ~2:50 | AnalysisRun fails → **auto-abort**; stable pods never stopped; grey pins recover | rollout watch |
 | ~3:20 | `RolloutAborted` alert on the phone. "Git is the source of truth" → revert | `demo-reset.ps1` |
 | 3:50 | Healthy again in seconds. Show the CI run where Trivy blocked a CRITICAL CVE before it ever reached ECR | browser |
-| 4:30 | Close: "the same metrics page humans and gate releases; at-least-once, order-safe writes; zero inbound ports, no static keys; ~$0.22/hr, destroyed after use" | — |
+| 4:30 | Close: "the same metrics page humans and gate releases; at-least-once, order-safe writes; zero inbound ports, no static keys; billed by the hour only while up, destroyed after use" | — |
 | after | Tear down | `down.ps1` |
 
 Backup: if AWS or Wi-Fi fails, play the recorded video and walk through the repo.
@@ -668,10 +673,10 @@ Backup: if AWS or Wi-Fi fails, play the recorded video and walk through the repo
 ## 8. Cost and teardown
 | Item | ~Price (ap-southeast-1, on-demand) |
 |---|---|
-| EC2 t3.xlarge | ~$0.21/hr (spot ≈ 60–70% less; t3 unlimited credits may add cents) |
-| 40 GB gp3 + public IPv4 | ~$0.01/hr |
+| EC2 m7i-flex.large (8 GB, 2 vCPU) | **[verify] on-demand price in ap-southeast-1 before quoting.** The old ~$0.21/hr figure was for t3.xlarge and no longer applies |
+| 40 GB gp3 + public IPv4 | [verify] gp3 and IPv4 rates for the region |
 | ECR, S3 state, SSM (Advanced tier only if > 4 KB), Budget | cents per month |
-| **Session total** | **≈ $0.22/hr → ~20 h ≈ $4–5** |
+| **Session total** | Use the measured figure in `docs/STATUS.md` → Cost log. Budget: S5 < $10 for the whole build; the Cost Explorer check on 2026-12-04 showed about $0 month-to-date |
 
 Guards:
 - Always run `down.ps1`.
@@ -708,6 +713,12 @@ Guards:
 | kubectl/kustomize parse errors on Windows-written files | UTF-16 or BOM → write with `UTF8Encoding($false)` (CLAUDE.md) |
 | release.yml `ImageTagAlreadyExistsException` | Missing skip-if-exists check |
 | Processor pods fail to create after a demo release (no image) | Release patch written as strategic-merge → it must be JSON6902 with a `target` (§4.8) |
+| DNS fails in pods (`github.com` unresolvable); metrics-server times out on `10.43.0.1:443` | Pod CIDR overlaps the VPC CIDR (`10.42.0.0/16`) → `--cluster-cidr=10.44.0.0/16`; user_data change needs node replacement (`terraform apply -replace`, approval) |
+| Argo CD app stays Progressing on an old sync operation waiting for a hook Job | Clear the stuck operation (`operation: null`), delete the hook Job, hard-refresh (§P5) |
+| `release` fails at `AssumeRoleWithWebIdentity` | Repo uses immutable OIDC subject claims → trust must match `repo:<owner>@<id>/<name>@<id>:ref:refs/heads/main` (`ci_oidc_subject`) |
+| `RolloutAborted` never fires although the rollout aborted | argo-rollouts 2.43.12 reports `phase="Abort"`; the rule must match `Abort\|Degraded` (§4.6) |
+| Topic Job loops on `rpk cluster health` | rpk uses localhost for the admin API → `-X admin.hosts=...:9644` and expose 9644 on the Service (§P6) |
+| Scripts fail on git progress output under `$ErrorActionPreference='Stop'` | Native stderr becomes a terminating error → `Invoke-Native`/`Test-Native` relax EAP around the call and still check `$LASTEXITCODE` |
 
 ---
 
