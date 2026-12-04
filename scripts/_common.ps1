@@ -21,9 +21,18 @@ $ReleasePatchPath = Join-Path $RepoRoot ($ReleasePatchRel -replace '/', '\')
 New-Item -ItemType Directory -Force $StateDir | Out-Null
 
 # One-shot native call: throw on a non-zero exit code. Output flows to the caller.
-function Invoke-Native([scriptblock]$Cmd) { & $Cmd; if ($LASTEXITCODE -ne 0) { throw "native command failed ($LASTEXITCODE): $Cmd" } }
+# Native stderr (git progress, helm notes) must not become a terminating error under EAP=Stop: relax EAP around the call, keep the exit-code check.
+function Invoke-Native([scriptblock]$Cmd) {
+    $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    try { & $Cmd } finally { $ErrorActionPreference = $prev }
+    if ($LASTEXITCODE -ne 0) { throw "native command failed ($LASTEXITCODE): $Cmd" }
+}
 # Polling: true/false, never throws.
-function Test-Native([scriptblock]$Cmd) { & $Cmd | Out-Null; return ($LASTEXITCODE -eq 0) }
+function Test-Native([scriptblock]$Cmd) {
+    $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    try { & $Cmd | Out-Null } finally { $ErrorActionPreference = $prev }
+    return ($LASTEXITCODE -eq 0)
+}
 
 function Write-Log([string]$Msg) { Write-Host ('[{0}] {1}' -f (Get-Date -Format 'HH:mm:ss'), $Msg) }
 
