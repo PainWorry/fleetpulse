@@ -1,6 +1,6 @@
 # FleetPulse: Status
 
-**Environment state:** 🟢 UP since 2026-12-04 07:51 local (k3s node `i-0457828b82cb0bef0`; dead-man switch 11:51). Teardown with `down.ps1` after the demo (see Cost log).
+**Environment state:** ⬜ DOWN since 2026-12-04 08:33 local (`down.ps1`: 13 resources destroyed; ECR images and state bucket remain).
 
 ## Phases
 | Phase | Status | Evidence / notes |
