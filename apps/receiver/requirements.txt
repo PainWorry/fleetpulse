@@ -3,3 +3,4 @@ uvicorn==0.55.0
 pydantic==2.14.4
 prometheus_client==0.26.0
 confluent-kafka==2.16.2
+PyYAML==5.3.1  # demo: CVE-2020-14343 (CRITICAL), Trivy gate proof, do not merge
