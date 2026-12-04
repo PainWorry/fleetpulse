@@ -3,12 +3,38 @@
 A GPS fleet-telemetry platform that **watches itself**. It pages a human when trucks go silent and
 **automatically aborts** a release that makes telemetry stale.
 
+### Data and alert flow
+
+```mermaid
+flowchart LR
+  SIM["simulator<br/>50 trucks"] -->|"HTTP batch"| RCV["receiver<br/>stamps recv_ts"]
+  RCV -->|"produce gps.raw<br/>12 partitions"| RP[("Redpanda<br/>Kafka API")]
+  RP --> PROC["processor x4<br/>Argo Rollout"]
+  PROC --> VK[("Valkey<br/>last position")]
+  VK --> MAP["fleet-map<br/>live map"]
+  RCV -. metrics .-> PROM["Prometheus"]
+  PROC -. metrics .-> PROM
+  MAP -. metrics .-> PROM
+  PROM --> GRAF["Grafana"]
+  PROM --> AM["Alertmanager"]
+  AM --> TG["Telegram"]
+  AM --> EM["Email"]
 ```
-Simulator (50 trucks) → receiver → Redpanda (Kafka API, 12 partitions) → processor ×4 → Valkey (last position) → live map
-                                                        │ metrics
-                     Prometheus ──► Grafana · Alertmanager → Telegram
-                                └─► Argo Rollouts canary analysis → promote / auto-abort
-git push → GitHub Actions (tests · Trivy gate · build) → Amazon ECR → gitops/ → Argo CD → k3s on EC2
+
+### Delivery flow: canary with automatic abort
+
+```mermaid
+flowchart LR
+  DEV["git push main"] --> CI["GitHub Actions<br/>lint, tests, Trivy gate"]
+  CI -->|"OIDC, no static keys"| ECR["Amazon ECR"]
+  ECR --> BUMP["image tag bump<br/>in gitops/"]
+  BUMP --> ARGO["Argo CD<br/>k3s on EC2"]
+  ARGO --> C25["canary 25%"]
+  C25 --> AN{"analysis<br/>fleet-canary-health"}
+  AN -->|"pass"| FULL["50% then 100%<br/>promoted"]
+  AN -->|"fail: e2e p95"| ABORT["auto-abort<br/>stable keeps serving"]
+  ABORT --> ALERT["RolloutAborted<br/>Telegram + email"]
+  ABORT --> RESET["demo-reset:<br/>git revert"]
 ```
 
 **Shows:** CI/CD · DevSecOps gate (Trivy, fails on CRITICAL) · Docker · Kubernetes · GitOps (Argo CD)
@@ -23,6 +49,20 @@ git push → GitHub Actions (tests · Trivy gate · build) → Amazon ECR → gi
 
 Runs on a single disposable EC2 instance (`m7i-flex.large`, 8 GB) created and destroyed with Terraform. Hourly price: see [docs/DEMO.md](docs/DEMO.md#cost) (to be verified).
 
+## Status (2026-12-05)
+
+| Area | State |
+|---|---|
+| k3s cluster, GitOps, fleet workloads | Done |
+| Canary with automatic abort | Done: bad release aborted on `e2e-p95`, stable kept serving |
+| Telegram alerts | Done: firing and resolved messages received on the phone |
+| CI/CD (`ci`, `release`) | Done, except the gate-proof branch |
+| Readable alerts + email + drill console | Built and tested offline; live test next |
+| Demo rehearsals | 1 of 3 passed |
+| DynamoDB, EKS overlay | Not started (optional) |
+
+The environment is **down** between sessions. Details and evidence: [docs/STATUS.md](docs/STATUS.md).
+
 ## Repo map
 | Path | What |
 |---|---|
@@ -30,14 +70,16 @@ Runs on a single disposable EC2 instance (`m7i-flex.large`, 8 GB) created and de
 | `infra/` | Terraform: `bootstrap` (state bucket), `global` (ECR, GitHub OIDC role, budget), `envs/k3s` (VPC, node, SSM) |
 | `gitops/` | Argo CD app-of-apps: platform (kube-prometheus-stack, Argo Rollouts), data (Redpanda, Valkey), fleet |
 | `.github/workflows/` | `ci.yml` (lint, tests, Trivy gate, terraform validate, kubeconform), `release.yml` (OIDC → ECR → tag bump) |
-| `scripts/` | PowerShell operator scripts: `up`, `down`, `ui`, `demo-*`, `cost-check` |
+| `scripts/` | PowerShell operator scripts: `up`, `down`, `ui`, `drill` (local drill console), `demo-*`, `cost-check` |
 | `docs/runbooks/` | One runbook per alert |
 
 ## Run it (Windows, PowerShell 5.1)
 ```powershell
 $env:TELEGRAM_BOT_TOKEN = '<bot token>'; $env:TELEGRAM_CHAT_ID = '<chat id>'
+$env:ALERT_EMAIL_TO = '<to>'; $env:ALERT_SMTP_USER = '<gmail>'; $env:ALERT_SMTP_PASSWORD = '<gmail app password>'
 scripts/up.ps1          # terraform apply (or start the stopped node), tunnel, Argo CD, alert routing; ~6-10 min
 scripts/ui.ps1          # Argo CD :8081, Grafana :3000, Rollouts :3100, fleet map :8080
+scripts/drill.ps1       # drill console on http://localhost:8090: buttons for every step below + test alert
 scripts/demo-release.ps1 -Bad      # canary fails analysis -> auto-abort -> Telegram
 scripts/demo-reset.ps1             # git revert -> Healthy
 scripts/down.ps1        # terraform destroy + cost-check (prints nothing when clean)
