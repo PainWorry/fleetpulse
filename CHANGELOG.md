@@ -9,6 +9,21 @@ All notable changes to this showcase are recorded here. Newest first.
 - Fix (local, not yet applied): `infra/envs/k3s/user_data.sh.tftpl` adds `--cluster-cidr=10.44.0.0/16`. VPC unchanged. user_data is in `ignore_changes`, so the node must be replaced: `terraform plan` shows 1 add / 1 destroy on `aws_instance.node` only.
 - Tooling on the Windows host: AWS Session Manager plugin was already installed (not on this shell's PATH). `kubectl` and `helm` installed via winget.
 
+### Fixed (found in the stack check on the node)
+- `topic-job.yaml`: rpk defaults the admin API to `localhost:9644`, so `rpk cluster health` looped forever inside the Job. Added `-X admin.hosts=redpanda.fleet.svc:9644`.
+- `redpanda.yaml`: the `redpanda` Service exposed only 9092. Added the `admin` port 9644 (commit `482398b`).
+- Argo CD: an old sync operation stayed stuck on a hook Job and blocked the fix. Cleared the operation (`operation: null`) and deleted the Job so it was recreated from the new revision.
+- `prometheusrule.yaml`: `RolloutAborted` matched `rollout_info phase="Degraded"`. argo-rollouts 2.43.12 reports `phase="Abort"`. The rule now matches both (commit `6db7300`).
+- `scripts/_common.ps1`: `Invoke-Native` and `Test-Native` turned native stderr (git progress) into a terminating error under `$ErrorActionPreference='Stop'`. Both now relax EAP around the call and still check the exit code (commit `3fd7c26`).
+
+### Verified on the node (2026-12-04, ~08:30 local)
+- All Argo CD apps Synced/Healthy: `argo-rollouts`, `data`, `fleet`, `kube-prometheus-stack`, `root`.
+- `gps.raw` exists with 12 partitions (`rpk topic list`). 4 processor pods 1/1 Ready.
+- Redpanda on the 8 GB node: 768M setting, about 160Mi used at the check.
+- Demo: `demo-release.ps1 -Bad` (commit `4f72d7c`, `v1.2.0-bad`). AnalysisRun `processor-6469454c5-2-2` failed on `e2e-p95` (2 failures > limit 1). Rollout aborted, stable kept 4/4 available. `RolloutAborted` fired in Prometheus.
+- Reset: `demo-reset.ps1` (`git revert`, commit `7415a09`). Rollout Healthy again.
+- Not verified: the Telegram message on the phone. Alertmanager routes to the receiver with no send errors in its logs.
+
 ### Trimmed for 8 GB
 - `gitops/data/redpanda.yaml`: `--memory=1G` → `768M`; requests `cpu 500m, memory 1536Mi` → `cpu 250m, memory 1Gi`; limit `1536Mi` → `1Gi`.
 - `gitops/platform/kps-values.yaml`: Prometheus requests `memory 1Gi` → `512Mi`; limit `2Gi` → `1Gi`.

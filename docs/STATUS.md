@@ -1,6 +1,6 @@
 # FleetPulse: Status
 
-**Environment state:** ⬜ DOWN  (update to 🟢 UP with the time whenever `up.ps1` runs; back to DOWN after `down.ps1`)
+**Environment state:** 🟢 UP since 2026-12-04 07:51 local (k3s node `i-0457828b82cb0bef0`; dead-man switch 11:51). Teardown with `down.ps1` after the demo (see Cost log).
 
 ## Phases
 | Phase | Status | Evidence / notes |
@@ -9,11 +9,11 @@
 | P1 Applications | 🟡 in progress | 4 apps + tests: 17 passed (pytest per app); `ruff check apps scripts` clean. Remaining: `docker build` (no local Docker → CI) and base image digest pin. |
 | P2 Terraform bootstrap & global | 🟡 applied (bootstrap + global) | Applied 2026-12-04: state bucket `fleetpulse-tfstate-2abea7`; ECR x4, budget, `fleetpulse-ci` role (`create_github_oidc_provider=false`: the account already had the GitHub OIDC provider). Repo variables set. 2026-12-04: CI role trust fixed for GitHub immutable OIDC subjects (`ci_oidc_subject`, applied, 1 changed). Remaining: `envs/k3s` apply (approval). |
 | P3 CI/CD pipelines | 🟡 code written | `ci.yml` (lint + `check_manifests.py`, pytest ×4, Trivy fs, terraform, kustomize → kubeconform), `release.yml` (OIDC, skip-if-exists, build → Trivy → push, bump with 3× push retry). Actions pinned to commit SHAs. YAML parses. `ci` green on `af350fd` (run 47230369128). `release` green after the trust fix (run 47230369126 re-run): `sha-af350fd` in ECR, bump commit `8ac5191` on `origin/main`. Remaining: gate-proof branch. |
-| P4 k3s cluster stack | 🟡 code written | Terraform + user_data + all `scripts/*.ps1` (PS 5.1 parser: 0 errors; `_common.ps1` helpers smoke-tested offline). Instance type `m7i-flex.large` (t3.xlarge rejected on this account). Remaining: trim stack to 8 GB; ⚠️ `envs/k3s` apply and `up.ps1` (approval). |
-| P5 GitOps bootstrap | 🟡 code written | root app + 4 children (waves −1/0/1/2), platform values. `bootstrap.ps1` refuses to run while `PIN-ME`/`OWNER` remain. |
-| P6 Fleet workloads | 🟡 code written | `scripts/check_manifests.py` passes: JSON6902 render gives each release var exactly once, labels/ports/probes/limits, image names match `images:`. `kubectl kustomize` not run yet (kubectl missing). |
-| P7 Observability & alerting | 🟡 code written | PrometheusRule, dashboard JSON (9 panels), `secrets.ps1`, 4 runbooks in `docs/runbooks/`. |
-| P8 Progressive delivery | 🟡 code written | AnalysisTemplate + `demo-silence/release/reset.ps1`. |
+| P4 k3s cluster stack | ✅ | Node `i-0457828b82cb0bef0` (`m7i-flex.large`) up via `up.ps1` on 2026-12-04. Pod CIDR fixed (`--cluster-cidr=10.44.0.0/16`). Redpanda at 768M, Prometheus 512Mi request: all pods Running on the 8 GB node. Argo CD apps `argo-rollouts`, `data`, `fleet`, `kube-prometheus-stack`, `root` all Synced/Healthy at 08:20 local. |
+| P5 GitOps bootstrap | ✅ | Root app + 4 children applied by `bootstrap`/`up.ps1`; Argo CD syncs from `origin/main`. Argo CD refresh of `data` needed a manual operation reset once (see CHANGELOG). |
+| P6 Fleet workloads | ✅ | `gps.raw` created with 12 partitions, RF 1 (topics job after the admin-port fix). 4 processor pods 1/1 Ready, receiver 2/2, simulator, fleet-map, Valkey Running. |
+| P7 Observability & alerting | 🟡 | `RolloutAborted` verified firing in Prometheus during the bad release (`ALERTS` query, 08:24). Alertmanager routes to the `fleet-telegram` receiver (chat `978551182`) with no send errors in logs. **Telegram delivery not yet confirmed on the phone.** |
+| P8 Progressive delivery | ✅ | Bad release `v1.2.0-bad` (commit `4f72d7c`): AnalysisRun `processor-6469454c5-2-2` failed on `e2e-p95` (2 failures > limit 1), Rollout aborted, stable kept serving (4/4 available). Reset via `git revert` (`7415a09`): Rollout Healthy. |
 | P9 Demo kit & rehearsal | ⬜ todo | |
 | P10 DynamoDB (optional) | ⬜ todo | |
 | P11 EKS overlay (later) | ⬜ todo | |
@@ -62,7 +62,13 @@ SHAs were resolved with `git ls-remote` on 2026-12-04 (latest release tag of eac
 | 2026-12-04 | GitHub repo is **public** | Portfolio piece for interviewers; no secrets or employer data in Git (enforced by CLAUDE.md hard rules) |
 | 2026-12-04 | CI role trust uses the immutable OIDC subject (`repo:<owner>@<id>/<name>@<id>:ref:refs/heads/main`) | Repo has `use_immutable_subject=true`; the old `repo:<owner>/<name>` subject was rejected at AssumeRoleWithWebIdentity |
 | 2026-12-04 | k3s node `m7i-flex.large` (8 GB) instead of `t3.xlarge` | `t3.xlarge` rejected as not Free Tier eligible on this account; cheapest Free Tier type with enough RAM. Stack must fit 8 GB |
-| 2026-12-04 | Trim for 8 GB: Prometheus req 512Mi / limit 1Gi; Redpanda `--memory=768M`, req 1Gi / limit 1Gi | Sum of memory requests now ~4 GB of ~7.5 GB allocatable; contract unchanged (processor 4 replicas). Redpanda at 768M is untested on the cluster |
+| 2026-12-04 | Trim for 8 GB: Prometheus req 512Mi / limit 1Gi; Redpanda `--memory=768M`, req 1Gi / limit 1Gi | Sum of memory requests now ~4 GB of ~7.5 GB allocatable; contract unchanged (processor 4 replicas). Verified on the node: Redpanda ran at 160Mi under load |
+| 2026-12-04 | Topics Job reaches Redpanda admin API (9644) through the Service | rpk defaults the admin API to localhost; the `redpanda` Service exposed only 9092, so the Job looped forever. Fixed in `topic-job.yaml` and `redpanda.yaml` |
+
+## Cost log
+| Date | Hours up | Est. cost | Notes |
+|---|---|---|---|
+| 2026-12-04 | ~1.5 h so far (07:51 to 08:30 local, one node) | not measured | Real cost is in Cost Explorer and the `fleetpulse-monthly` budget; not checked yet. |
 
 ## Review log
 | Date | Reviewer | Verdict | Outcome |
@@ -76,7 +82,7 @@ SHAs were resolved with `git ls-remote` on 2026-12-04 (latest release tag of eac
 Items tagged [verify] in BUILD_PLAN. Record the result here while building.
 | Item | Section | Result |
 |---|---|---|
-| `rollout_info` phase `Degraded` on abort + `exported_namespace` label | §4.6 | |
+| `rollout_info` phase `Degraded` on abort + `exported_namespace` label | §4.6 | **Wrong on argo-rollouts 2.43.12.** Aborted canary reports `phase="Abort"`; label `exported_namespace` confirmed. Rule changed to `phase=~"Abort\|Degraded"` (commit `6db7300`); RolloutAborted fires. |
 | `isNaN()` available in Rollouts successCondition | §4.9 | |
 | Grafana default datasource uid = `prometheus` | §4.10 | |
 | GitHub OIDC `thumbprint_list` optional in pinned AWS provider | P2 | |
@@ -84,7 +90,3 @@ Items tagged [verify] in BUILD_PLAN. Record the result here while building.
 | ecr-credential-provider download URL | P4 | |
 | kps chart: `prometheusOperator.tls.enabled: false` needed with webhooks off | §4.10 | |
 | kustomize `images` transformer rewrites the Rollout's container image | §4.8 / P6 | |
-
-## Cost log
-| Date | Hours up | Est. cost | Notes |
-|---|---|---|---|
