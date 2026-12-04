@@ -1,4 +1,4 @@
-# FleetPulse demo kit (BUILD_PLAN §7, §10)
+# FleetPulse demo kit (BUILD_PLAN Â§7, Â§10)
 
 Five-minute live demo of canary release, auto-abort, alerting and teardown on one k3s node.
 Status: script and Q&A written. **Not yet rehearsed live.** The three rehearsals and the backup recording are still open (see the bottom of this file).
@@ -19,7 +19,7 @@ Cost: the node runs for the demo window only. See the cost section at the bottom
 
 | Time | Say / do | Command |
 |---|---|---|
-| −10 min | Environment up. Tunnel and UIs open, including the map. Baseline Healthy. Phone on screen. | `up.ps1`, `ui.ps1`, `demo-reset.ps1 -Baseline` |
+| âˆ’10 min | Environment up. Tunnel and UIs open, including the map. Baseline Healthy. Phone on screen. | `up.ps1`, `ui.ps1`, `demo-reset.ps1 -Baseline` |
 | 0:00 | Start **both** at once: silence 5 trucks and ship the good release. Narrate the map and Grafana: "50 trucks, SLO 99% processed within 5 s". | `demo-silence.ps1 -Count 5`; `demo-release.ps1 -Good` |
 | 0:15 | 5 pins turn grey. Argo CD syncs; canary at 25%. | `kubectl argo rollouts get rollout processor -n fleet -w` |
 | ~1:15 | Phone shows **one** grouped VehicleSilent alert. Open the runbook link, then restore. | `demo-silence.ps1 -Restore` |
@@ -48,7 +48,7 @@ Backup: if AWS or the Wi-Fi fails, play the recorded video and walk through the 
 | Moment | What the audience should see |
 |---|---|
 | Baseline | Argo CD apps Synced and Healthy; Grafana SLO panel near 100% within 5 s; 50 pins moving |
-| Good release | Rollout steps 25% → 100% in the rollouts dashboard; AnalysisRun Successful; version label v1.1.0 |
+| Good release | Rollout steps 25% â†’ 100% in the rollouts dashboard; AnalysisRun Successful; version label v1.1.0 |
 | Silenced trucks | 5 grey pins; one grouped VehicleSilent on Telegram |
 | Bad release | AnalysisRun Failed on `e2e-p95` (limit 1 failure); rollout Degraded/Aborted; stable replicas still available |
 | Alert | `RolloutAborted` on Telegram with the rollout name and "stable version still serving" |
@@ -56,7 +56,7 @@ Backup: if AWS or the Wi-Fi fails, play the recorded video and walk through the 
 
 The earlier stack check (2026-12-04, before this script was written) confirmed the abort and reset steps in Prometheus and the cluster. It did not confirm the phone messages. It is not a full rehearsal.
 
-## Q&A (speaker notes, BUILD_PLAN §10)
+## Q&A (speaker notes, BUILD_PLAN Â§10)
 
 | Likely question | Answer in one line |
 |---|---|
@@ -78,7 +78,7 @@ The earlier stack check (2026-12-04, before this script was written) confirmed t
 
 ## Open before the demo is "done"
 
-- [ ] Rehearsal 1, 2, 3 end to end, each with `up.ps1` → `down.ps1`. **Needs approval to run `up.ps1` (costs money).**
-- [ ] Phone check: Telegram delivery of VehicleSilent, RolloutAborted and the resolved message (P7). Cannot be verified from the repo.
+- [ ] Rehearsal 1, 2, 3 end to end, each with `up.ps1` â†’ `down.ps1`. **Needs approval to run `up.ps1` (costs money).**
+- [x] Phone check: Telegram delivery of VehicleSilent, RolloutAborted and both resolved messages confirmed by the user (rehearsal 1, 2026-12-04).
 - [ ] Backup screen recording of the 5-minute run. Needs the user.
 - [ ] Look up the m7i-flex.large price and record it in STATUS.md.
