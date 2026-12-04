@@ -40,9 +40,9 @@ spec:
             description: "Error budget burn rate is above 14.4x on both the 5m and 1m windows (demo-shrunk windows)."
             runbook_url: https://github.com/PainWorry/fleetpulse/blob/main/docs/runbooks/TelemetryFreshnessSLOBurn.md
         - alert: RolloutAborted
-          # [verify] aborted rollout reports phase="Degraded" and the label is exported_namespace.
-          # Fallback: increase(rollout_events_total{exported_namespace="fleet",reason="RolloutAborted"}[2m]) > 0
-          expr: max by (exported_namespace, name) (rollout_info{exported_namespace="fleet", phase="Degraded"}) == 1
+          # Verified on argo-rollouts 2.43.12: an aborted canary reports rollout_info phase="Abort" (not "Degraded");
+          # the label is exported_namespace. Match both so a later version that reports Degraded still alerts.
+          expr: max by (exported_namespace, name) (rollout_info{exported_namespace="fleet", phase=~"Abort|Degraded"}) == 1
           labels: {severity: critical, team: fleetpulse, namespace: fleet}
           annotations:
             summary: "Rollout {{ $labels.name }} aborted, stable version still serving"
