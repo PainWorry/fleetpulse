@@ -32,6 +32,7 @@ Legend: ⬜ todo · 🟡 in progress · ✅ done (Done-when checks passed) · �
 | ecr-credential-provider (+ sha256) | `v1.37.0`, sha256 `842e0fd8…0681c` (matches the published .sha256) | infra/envs/k3s/k3s.tfvars |
 | kubectl-argo-rollouts plugin | | workstation |
 | Python base image | `python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016` (index digest, resolved 2026-12-04) | release.yml `BASE_IMAGE`, apps/*/Dockerfile |
+| opentelemetry-api (transitive of fastapi) | `1.45.3`; 1.46.0 broke `fastapi` 0.165.1 tests in CI run 47393743648 (2026-12-05) | apps/*/requirements.txt |
 | Terraform CLI | 1.16.6 | ci.yml + workstation |
 | Terraform AWS provider | `~> 6.0` | infra/*/main.tf |
 | actions/checkout | v7.0.1 `3d3c42e5aac5ba805825da76410c181273ba90b1` | .github/workflows/*.yml |
