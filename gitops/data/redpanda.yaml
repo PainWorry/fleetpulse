@@ -8,6 +8,8 @@ spec:
   selector: {app.kubernetes.io/name: redpanda}
   ports:
     - {name: kafka, port: 9092, targetPort: kafka}
+    # Admin API: used by the redpanda-topics Job (rpk cluster health / config set).
+    - {name: admin, port: 9644, targetPort: 9644}
 ---
 apiVersion: v1
 kind: Service
