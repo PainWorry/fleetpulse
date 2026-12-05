@@ -38,13 +38,13 @@ configMapGenerator:
 images:
 - name: fleetpulse/fleet-map
   newName: 295229566138.dkr.ecr.ap-southeast-1.amazonaws.com/fleetpulse/fleet-map
-  newTag: sha-7d7eeff
+  newTag: sha-23488f6
 - name: fleetpulse/processor
   newName: 295229566138.dkr.ecr.ap-southeast-1.amazonaws.com/fleetpulse/processor
-  newTag: sha-7d7eeff
+  newTag: sha-23488f6
 - name: fleetpulse/receiver
   newName: 295229566138.dkr.ecr.ap-southeast-1.amazonaws.com/fleetpulse/receiver
-  newTag: sha-7d7eeff
+  newTag: sha-23488f6
 - name: fleetpulse/simulator
   newName: 295229566138.dkr.ecr.ap-southeast-1.amazonaws.com/fleetpulse/simulator
-  newTag: sha-7d7eeff
+  newTag: sha-23488f6
