@@ -2,6 +2,7 @@
 # Creates Secret telegram-bot, Secret alert-email and AlertmanagerConfig fleet-telegram (both channels).
 # The message template is gitops/platform/alert-message.tmpl (no secrets); it is embedded here as a YAML block.
 . "$PSScriptRoot\_common.ps1"
+Import-DotEnv
 
 $token = $env:TELEGRAM_BOT_TOKEN
 $chat = $env:TELEGRAM_CHAT_ID
@@ -97,3 +98,13 @@ for ($i = 1; $i -le $attempts; $i++) {
     Start-Sleep -Seconds 10
 }
 Write-Log 'Alert routing applied: Telegram + email (namespace monitoring)'
+
+# Grafana admin (gitops/platform/kps-values.yaml -> grafana.admin.existingSecret). Created once per
+# cluster with a random password, never overwritten, never printed: ui.ps1 copies it to the clipboard.
+# Grafana waits (CreateContainerConfigError) until this exists, then starts by itself.
+if (-not (Test-Native { kubectl -n monitoring get secret grafana-admin })) {
+    $gpw = -join ((48..57) + (65..90) + (97..122) | Get-Random -Count 24 | ForEach-Object { [char]$_ })
+    $gyaml = "apiVersion: v1`nkind: Secret`nmetadata: {name: grafana-admin, namespace: monitoring}`ntype: Opaque`nstringData: {admin-user: admin, admin-password: '$gpw'}`n"
+    Invoke-Native { $gyaml | kubectl apply -f - }
+    Write-Log 'Grafana admin secret created (grafana-admin)'
+}

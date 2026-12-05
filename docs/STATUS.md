@@ -64,6 +64,8 @@ SHAs were resolved with `git ls-remote` on 2026-12-04 (latest release tag of eac
 | 2026-12-04 | CI role trust uses the immutable OIDC subject (`repo:<owner>@<id>/<name>@<id>:ref:refs/heads/main`) | Repo has `use_immutable_subject=true`; the old `repo:<owner>/<name>` subject was rejected at AssumeRoleWithWebIdentity |
 | 2026-12-04 | k3s node `m7i-flex.large` (8 GB) instead of `t3.xlarge` | `t3.xlarge` rejected as not Free Tier eligible on this account; cheapest Free Tier type with enough RAM. Stack must fit 8 GB |
 | 2026-12-04 | Trim for 8 GB: Prometheus req 512Mi / limit 1Gi; Redpanda `--memory=768M`, req 1Gi / limit 1Gi | Sum of memory requests now ~4 GB of ~7.5 GB allocatable; contract unchanged (processor 4 replicas). Verified on the node: Redpanda ran at 160Mi under load |
+| 2026-12-05 | Alert secrets from a gitignored repo-root `.env` (`Import-DotEnv` in `_common.ps1`, called by `up.ps1` and `secrets.ps1`); `.env.example` committed with empty values | User should not retype 5 secrets per session. Terminal vars still win; values never printed; file ACL limited to the user |
+| 2026-12-05 | Demo UIs open without a login: Argo CD anonymous **read-only**, Grafana anonymous **Viewer**. Grafana admin from Secret `grafana-admin` (random, created once by `secrets.ps1`) | Demo time goes to CI/CD and alerting, not logins. Both UIs are reachable only through `kubectl port-forward` over the SSM tunnel (zero inbound ports); viewers cannot sync, delete or edit. Fixed admin secret also stops Grafana restarting on every git push |
 | 2026-12-04 | Topics Job reaches Redpanda admin API (9644) through the Service | rpk defaults the admin API to localhost; the `redpanda` Service exposed only 9092, so the Job looped forever. Fixed in `topic-job.yaml` and `redpanda.yaml` |
 
 ## Cost log
@@ -91,10 +93,12 @@ Items tagged [verify] in BUILD_PLAN. Record the result here while building.
 | ecr-credential-provider download URL | P4 | |
 | kps chart: `prometheusOperator.tls.enabled: false` needed with webhooks off | §4.10 | |
 | kustomize `images` transformer rewrites the Rollout's container image | §4.8 / P6 | |
-| Alertmanager `telegramConfigs.message`, `parseMode`, `emailConfigs.html`/`headers`/`authPassword` in the pinned CRD | §4.7 | Not checked yet. Needs a live `up.ps1` run (step 6). |
-| Alertmanager template `| html`, `index .Alerts 0`, `.StartsAt.Format` render | §4.7 | Not rendered yet. `amtool` is not installed locally. Check with the test alert in step 6. |
+| Alertmanager `telegramConfigs.message`, `parseMode`, `emailConfigs.html`/`headers`/`authPassword` in the pinned CRD | §4.7 | **OK (2026-12-05, live).** `kubectl apply` accepted; `amtool config routes test` → `telegram,email` for `team=fleetpulse`. |
+| Alertmanager template `| html`, `index .Alerts 0`, `.StartsAt.Format` render | §4.7 | **OK (2026-12-05, live).** `alertmanager_notifications_total` telegram 5 / email 5, every `notifications_failed_total` reason 0 (incl. `templateError`). |
 | Local drill console binds `http://localhost:8090` without admin | §4.7a | **OK (2026-12-04).** Non-admin `HttpListener` on `http://localhost:8090/` starts and serves. |
-| Alertmanager service name `kps-alertmanager`, port 9093 (used by the test alert) | §4.7a | Not checked yet. Check with `kubectl -n monitoring get svc` in step 6. |
+| Alertmanager service name `kps-alertmanager`, port 9093 (used by the test alert) | §4.7a | **OK (2026-12-05, live).** Drill console log `ok: Alertmanager port-forward`. |
+| kps 94.4.1 Grafana: `admin.existingSecret` removes the random password from `checksum/secret` | §4.10 | **OK (2026-12-05).** `helm template` twice: default → two different checksums; with `existingSecret` → no `checksum/secret` annotation. Live cluster had 5 Grafana ReplicaSets in one session, one per Argo CD sync. |
+| argo-cd 10.20.4: `configs.cm.users.anonymous.enabled` + `configs.rbac.policy.default: role:readonly` | P5 | **OK (2026-12-05, live).** Anonymous `GET /api/v1/applications` returns all apps; anonymous `POST .../fleet/sync` → 403. |
 
 ## Build log: alerts and drill console (local checks, no cost)
 - BUILD_PLAN §4.6, §4.7, §4.7a updated. Two-child route recorded (a single `continue` route would drop the email child).
@@ -110,3 +114,14 @@ Items tagged [verify] in BUILD_PLAN. Record the result here while building.
   - Added `-NoBrowser` for headless tests.
   - Results: page without token 403, with token 200; `/api/status` without token 403, with token 200 and `clusterReachable=false` (no crash); unknown path 404; `bad` unconfirmed, `reset` with `confirmed:false`, unknown action: all 400. Parse OK, ASCII only.
 - Step 6 (live test: `up.ps1`, test alert, both cases, screenshots) waits for the user's go. It costs money.
+
+## Live test 2026-12-05 (rehearsal 2, partial)
+- `up.ps1` from cold: 13 resources created, all 5 Argo CD apps Synced/Healthy, **environment up in 06:33**. `.env` loaded (names only).
+- Case 1: `Silence 5 trucks` silenced TRK-013/019/020/033/036; `Restore` OK.
+- Case 2: bad release `fd668f8` → AnalysisRun Failed: `"e2e-p95" assessed Failed due to failed (2) > failureLimit (1)` → rollout `Degraded`, abort=true → `RolloutAborted` active at 11:36:27 UTC, routed to `telegram,email`, 0 send failures. Reset (`7c00034`) OK.
+- Issues found and fixed:
+  - SSM tunnel closed after ~20 min idle (`up.ps1` done 17:57, drill 18:19) → `tunnel.ps1` re-opens it. Keep a rollout watch running to hold traffic on the tunnel.
+  - Drill console showed "Failed" for successful actions: PS 5.1 `Start-Process -PassThru` returns `ExitCode=$null` unless `.Handle` is read at start. Fixed in `drill.ps1`; checked (`ExitCode` empty before, `0` after).
+  - `demo-release.ps1` refused to run with uncommitted tracked files (`git pull --rebase`). Commit local work before the demo.
+  - Grafana restarted on every git push (random admin password → new `checksum/secret`), killing the port-forward and the login. Fixed with `grafana-admin` secret + anonymous Viewer (see Decisions, Verify log).
+  - Argo CD login removed: anonymous read-only, applied live with `bootstrap.ps1` (helm revision 2).

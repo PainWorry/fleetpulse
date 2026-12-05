@@ -4,6 +4,9 @@ configs:
     server.insecure: true # reached only via kubectl port-forward through the SSM tunnel
   cm:
     timeout.reconciliation: 60s
+    # Demo: the UI opens without a login, read-only (no sync/delete). Reachable only through
+    # kubectl port-forward over the SSM tunnel. Changes go through Git, which is the point of GitOps.
+    users.anonymous.enabled: "true"
     # Argo CD >= 1.8 has no built-in Application health; without this, sync waves don't wait for child apps.
     resource.customizations.health.argoproj.io_Application: |
       hs = {status="Progressing", message=""}
@@ -12,6 +15,8 @@ configs:
         if obj.status.health.message ~= nil then hs.message = obj.status.health.message end
       end
       return hs
+  rbac:
+    policy.default: role:readonly # applies to the anonymous user; admin keeps full rights
 dex:
   enabled: false
 notifications:

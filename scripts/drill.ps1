@@ -54,6 +54,7 @@ function Start-DrillAction([string]$Name) {
     $argList = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot $spec.Script)) + $spec.ScriptArgs
     $script:current = Start-Process -FilePath 'powershell.exe' -ArgumentList $argList -WorkingDirectory $projectRoot `
         -WindowStyle Hidden -PassThru -RedirectStandardOutput $script:lastOutFile -RedirectStandardError $script:lastErrFile
+    $null = $script:current.Handle   # PS 5.1: without reading Handle now, ExitCode is $null after exit and every action shows "Failed"
     $script:currentName = $Name
     $script:busy = $true
     $script:lastSummary = "Running: $($spec.Label). Wait for it to finish."

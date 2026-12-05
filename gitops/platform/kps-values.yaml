@@ -31,6 +31,14 @@ alertmanager:
     alertmanagerConfigMatcherStrategy: {type: None}
 
 grafana:
+  # Admin password from Secret grafana-admin, created once by scripts/secrets.ps1 (never committed).
+  # Without it the chart renders a new random password on every Argo CD sync -> checksum/secret
+  # changes -> Grafana restarts on every git push (demo releases included).
+  admin: {existingSecret: grafana-admin, userKey: admin-user, passwordKey: admin-password}
+  grafana.ini:
+    # Demo: dashboards open without a login. Viewer only (no edits). Reachable only through
+    # kubectl port-forward over the SSM tunnel; the node has zero inbound ports.
+    auth.anonymous: {enabled: true, org_role: Viewer}
   sidecar:
     dashboards: {enabled: true, searchNamespace: ALL}
     datasources:

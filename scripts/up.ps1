@@ -6,6 +6,7 @@ $started = Get-Date
 
 # 1. Fail fast before anything costs money.
 # Fail before anything costs money: alerts must be able to reach Telegram and email.
+Import-DotEnv
 $alertVars = 'TELEGRAM_BOT_TOKEN', 'TELEGRAM_CHAT_ID', 'ALERT_EMAIL_TO', 'ALERT_SMTP_USER', 'ALERT_SMTP_PASSWORD'
 $missing = $alertVars | Where-Object { -not [Environment]::GetEnvironmentVariable($_) }
 if ($missing) { throw "set these env vars first: $($missing -join ', ')" }

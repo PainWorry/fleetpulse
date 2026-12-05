@@ -36,6 +36,26 @@ function Test-Native([scriptblock]$Cmd) {
     return ($LASTEXITCODE -eq 0)
 }
 
+# Load KEY=VALUE lines from the gitignored repo-root .env into this process. A variable already set
+# in the terminal wins. Values are never printed. Empty values are skipped, so the fail-fast checks still fire.
+function Import-DotEnv([string]$Path = (Join-Path $RepoRoot '.env')) {
+    if (-not (Test-Path $Path)) { return }
+    $loaded = @()
+    $n = 0
+    foreach ($line in [IO.File]::ReadAllLines($Path)) {
+        $n++
+        $l = $line.Trim()
+        if (-not $l -or $l.StartsWith('#')) { continue }
+        if ($l -notmatch '^([A-Z_][A-Z0-9_]*)\s*=\s*(.*)$') { throw ".env line ${n}: expected KEY=VALUE (content not shown)" }
+        $key = $Matches[1]; $val = $Matches[2].Trim()
+        if ($val.Length -ge 2 -and (($val[0] -eq "'" -and $val[-1] -eq "'") -or ($val[0] -eq '"' -and $val[-1] -eq '"'))) { $val = $val.Substring(1, $val.Length - 2) }
+        if (-not $val -or [Environment]::GetEnvironmentVariable($key)) { continue }
+        [Environment]::SetEnvironmentVariable($key, $val, 'Process')
+        $loaded += $key
+    }
+    if ($loaded) { Write-Host ('[{0}] loaded from .env: {1}' -f (Get-Date -Format 'HH:mm:ss'), ($loaded -join ', ')) }
+}
+
 function Write-Log([string]$Msg) { Write-Host ('[{0}] {1}' -f (Get-Date -Format 'HH:mm:ss'), $Msg) }
 
 function Write-Utf8NoBom([string]$Path, [string]$Text) {

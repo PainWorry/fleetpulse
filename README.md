@@ -46,6 +46,8 @@ flowchart LR
 | Build plan | [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md) |
 | Progress | [docs/STATUS.md](docs/STATUS.md) |
 | Demo script and Q&A | [docs/DEMO.md](docs/DEMO.md) |
+| Run manual (one session, start to teardown) | [docs/RUN_MANUAL.md](docs/RUN_MANUAL.md) |
+| Interview demo guide (what to run, what to say) | [docs/INTERVIEW_DEMO.md](docs/INTERVIEW_DEMO.md) |
 
 Runs on a single disposable EC2 instance (`m7i-flex.large`, 8 GB) created and destroyed with Terraform. Hourly price: see [docs/DEMO.md](docs/DEMO.md#cost) (to be verified).
 
@@ -57,8 +59,9 @@ Runs on a single disposable EC2 instance (`m7i-flex.large`, 8 GB) created and de
 | Canary with automatic abort | Done: bad release aborted on `e2e-p95`, stable kept serving |
 | Telegram alerts | Done: firing and resolved messages received on the phone |
 | CI/CD (`ci`, `release`) | Done, except the gate-proof branch |
-| Readable alerts + email + drill console | Built and tested offline; live test next |
-| Demo rehearsals | 1 of 3 passed |
+| Readable alerts + email + drill console | Done: live test 2026-12-05, Telegram + email, 0 send failures |
+| Demo UIs | No login: Argo CD read-only, Grafana Viewer (local port-forward only) |
+| Demo rehearsals | 1 of 3 passed; rehearsal 2 partial (both cases ran live) |
 | DynamoDB, EKS overlay | Not started (optional) |
 
 The environment is **down** between sessions. Details and evidence: [docs/STATUS.md](docs/STATUS.md).
@@ -75,8 +78,7 @@ The environment is **down** between sessions. Details and evidence: [docs/STATUS
 
 ## Run it (Windows, PowerShell 5.1)
 ```powershell
-$env:TELEGRAM_BOT_TOKEN = '<bot token>'; $env:TELEGRAM_CHAT_ID = '<chat id>'
-$env:ALERT_EMAIL_TO = '<to>'; $env:ALERT_SMTP_USER = '<gmail>'; $env:ALERT_SMTP_PASSWORD = '<gmail app password>'
+Copy-Item .env.example .env   # once; fill in Telegram + Gmail values (.env is gitignored)
 scripts/up.ps1          # terraform apply (or start the stopped node), tunnel, Argo CD, alert routing; ~6-10 min
 scripts/ui.ps1          # Argo CD :8081, Grafana :3000, Rollouts :3100, fleet map :8080
 scripts/drill.ps1       # drill console on http://localhost:8090: buttons for every step below + test alert
