@@ -178,49 +178,91 @@ function Handle-Request($Ctx) {
 
 $script:Page = @'
 <!doctype html>
-<html><head><meta charset="utf-8"><title>FleetPulse drill console</title>
+<html lang="en"><head><meta charset="utf-8"><title>FleetPulse drill console</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap">
 <style>
-body{font-family:"Segoe UI",Arial,sans-serif;margin:24px;max-width:760px;color:#111}
-h1{font-size:20px;margin:0 0 4px}
-.sub{color:#555;margin-bottom:16px}
-.strip{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:8px}
-.tile{border:1px solid #ccc;border-radius:6px;padding:8px 12px;min-width:170px}
-.tile b{display:block;font-size:12px;color:#555;font-weight:normal}
-.case{margin:16px 0 6px;font-weight:600}
-button{margin:4px 8px 4px 0;padding:8px 14px;font-size:14px;cursor:pointer}
-button:disabled{opacity:.4;cursor:default}
-#log{white-space:pre-wrap;background:#f6f6f6;border:1px solid #ddd;border-radius:6px;padding:10px;min-height:48px;font-size:14px;margin-top:16px}
-details{margin-top:8px;font-size:12px;color:#444}
-pre{white-space:pre-wrap}
-a{margin-right:14px}
-</style></head><body>
+:root{--asphalt:#22282e;--asphalt-2:#4a535b;--survey:#e9ecee;--paper:#f7f8f9;--rule:#cfd5da;--live:#0b7a5c;--lane:#f2c230;--alarm:#b3261e;
+ --cond:"Barlow Condensed","Arial Narrow","Segoe UI",sans-serif;--body:"Barlow","Segoe UI",Arial,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--survey);color:var(--asphalt);font:15px/1.45 var(--body)}
+main{max-width:820px;margin:0 auto;padding:28px 24px 40px}
+h1{margin:0;font:700 30px/1 var(--cond)}
+.sub{margin:6px 0 22px;color:var(--asphalt-2);max-width:60ch}
+.plates{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px}
+.plate{background:var(--paper);border:1px solid var(--rule);border-radius:6px;padding:10px 14px}
+.plate b{display:block;font-weight:500;font-size:13px;color:var(--asphalt-2)}
+.plate span{font:600 22px/1.2 var(--cond)}
+.plate.good{border-color:var(--live);box-shadow:inset 4px 0 0 var(--live)}
+.plate.good span{color:var(--live)}
+.plate.bad{border-color:var(--alarm);box-shadow:inset 4px 0 0 var(--alarm)}
+.plate.bad span{color:var(--alarm)}
+.plate.busy{border-color:var(--asphalt-2);box-shadow:inset 4px 0 0 var(--asphalt-2)}
+#log{margin:0 0 26px;padding:14px 16px;background:var(--asphalt);color:#fff;border-radius:6px;font-size:16px;min-height:52px}
+#log.err{background:var(--alarm)}
+section{background:var(--paper);border:1px solid var(--rule);border-radius:6px;padding:16px 18px 18px;margin-bottom:14px}
+h2{margin:0 0 2px;font:600 22px/1.2 var(--cond)}
+.why{margin:0 0 12px;color:var(--asphalt-2);font-size:14px;max-width:62ch}
+ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:10px;counter-reset:step}
+ol li{counter-increment:step;display:flex;align-items:center;gap:8px}
+ol li::before{content:counter(step);font:700 16px/1 var(--cond);color:var(--asphalt-2);width:14px}
+button{font:600 17px/1 var(--cond);letter-spacing:.01em;padding:11px 16px;border-radius:5px;cursor:pointer;
+ border:1.5px solid var(--asphalt);background:#fff;color:var(--asphalt)}
+button:hover{background:var(--survey)}
+button[data-push]{border-color:var(--asphalt);box-shadow:inset 5px 0 0 var(--lane);padding-left:20px}
+button:disabled{opacity:.4;cursor:not-allowed}
+.push-note{display:flex;align-items:center;gap:8px;margin-top:12px;font-size:13px;color:var(--asphalt-2)}
+.push-note i{width:14px;height:14px;background:var(--lane);border-radius:2px;flex:none}
+.links{display:flex;flex-wrap:wrap;gap:6px 20px}
+a{color:var(--asphalt);font-weight:600;text-underline-offset:3px}
+details{margin-top:18px;font-size:13px;color:var(--asphalt-2)}
+summary{cursor:pointer;font-weight:600}
+pre{white-space:pre-wrap;background:var(--paper);border:1px solid var(--rule);border-radius:6px;padding:10px;max-height:320px;overflow:auto;font-size:12px}
+:focus-visible{outline:3px solid var(--asphalt);outline-offset:2px}
+@media (max-width:640px){.plates{grid-template-columns:1fr}main{padding:20px 14px 32px}}
+</style></head><body><main>
 <h1>FleetPulse drill console</h1>
-<div class="sub">Runs on this laptop only. One step at a time: each button waits until its step finishes.</div>
-<div class="strip">
- <div class="tile"><b>Cluster</b><span id="cluster">checking...</span></div>
- <div class="tile"><b>Rollout processor</b><span id="phase">-</span></div>
- <div class="tile"><b>Current action</b><span id="current">idle</span></div>
+<p class="sub">Runs on this laptop only. Do one step at a time. Each button stays locked until its step finishes.</p>
+<div class="plates" aria-live="polite">
+ <div class="plate" id="pCluster"><b>Cluster</b><span id="cluster">Checking</span></div>
+ <div class="plate" id="pPhase"><b>Processor rollout</b><span id="phase">-</span></div>
+ <div class="plate" id="pCurrent"><b>Running now</b><span id="current">Nothing</span></div>
 </div>
-<div class="case">Case 1: trucks go silent</div>
-<button data-a="silence">Silence 5 trucks</button>
-<button data-a="restore">Restore trucks</button>
-<div class="case">Case 2: bad release</div>
-<button data-a="good" data-push="1">Ship good release</button>
-<button data-a="bad" data-push="1">Ship bad release</button>
-<button data-a="reset" data-push="1">Reset to last good</button>
-<div class="case">Check before the demo</div>
-<button data-a="testalert">Send test alert</button>
-<div class="case">Dashboards (need ui.ps1 running)</div>
-<a href="http://localhost:3000/d/fleet-health" target="_blank">Grafana</a>
-<a href="http://localhost:3100/rollouts/fleet" target="_blank">Rollouts</a>
-<a href="http://localhost:8081" target="_blank">Argo CD</a>
-<a href="http://localhost:8080" target="_blank">Fleet map</a>
-<div id="log">Connecting...</div>
-<details><summary>Raw output</summary><pre id="raw"></pre></details>
+<p id="log" role="status">Connecting to the drill window.</p>
+<section>
+ <h2>Case 1: trucks go silent</h2>
+ <p class="why">Five trucks stop sending positions. VehicleSilent fires in about a minute. Their pins turn to grey rings on the map.</p>
+ <ol><li><button data-a="silence">Silence 5 trucks</button></li><li><button data-a="restore">Restore trucks</button></li></ol>
+</section>
+<section>
+ <h2>Case 2: release goes bad</h2>
+ <p class="why">Ship a good release first, then a slow one. The canary analysis fails and the rollout stops by itself. Reset reverts the bad commit.</p>
+ <ol><li><button data-a="good" data-push="1">Ship good release</button></li><li><button data-a="bad" data-push="1">Ship bad release</button></li><li><button data-a="reset" data-push="1">Reset to last good</button></li></ol>
+ <p class="push-note"><i aria-hidden="true"></i>Buttons with a yellow edge push a commit to main. You confirm each one.</p>
+</section>
+<section>
+ <h2>Before the demo</h2>
+ <p class="why">Sends one test alert to Telegram and email. No truck changes.</p>
+ <button data-a="testalert">Send test alert</button>
+</section>
+<section>
+ <h2>Dashboards</h2>
+ <p class="why">These links work while ui.ps1 is running.</p>
+ <div class="links">
+  <a href="http://localhost:8080" target="_blank" rel="noopener">Fleet map</a>
+  <a href="http://localhost:3000/d/fleet-health" target="_blank" rel="noopener">Grafana</a>
+  <a href="http://localhost:3100/rollouts/fleet" target="_blank" rel="noopener">Rollouts</a>
+  <a href="http://localhost:8081" target="_blank" rel="noopener">Argo CD</a>
+ </div>
+</section>
+<details><summary>Raw output of the last step</summary><pre id="raw"></pre></details>
+</main>
 <script>
 const token = new URLSearchParams(location.search).get('t') || '';
 const buttons = Array.from(document.querySelectorAll('button[data-a]'));
 const $ = id => document.getElementById(id);
+const labels = {testalert: 'Send test alert'};
+buttons.forEach(b => labels[b.dataset.a] = b.textContent);
 async function api(path, method, body) {
   const r = await fetch(path, {
     method: method || 'GET',
@@ -235,25 +277,31 @@ function setButtons(disabled) { buttons.forEach(b => b.disabled = disabled); }
 async function refresh() {
   try {
     const s = await api('/api/status');
-    $('cluster').textContent = s.clusterReachable ? 'reachable' : 'not reachable (run up.ps1, then ui.ps1)';
+    $('cluster').textContent = s.clusterReachable ? 'Reachable' : 'Not reachable. Run up.ps1, then ui.ps1';
+    $('pCluster').className = 'plate ' + (s.clusterReachable ? 'good' : 'bad');
     $('phase').textContent = s.rolloutPhase;
-    $('current').textContent = s.busy ? 'running: ' + s.currentAction : 'idle';
+    $('pPhase').className = 'plate ' + ({Healthy: 'good', Degraded: 'bad'}[s.rolloutPhase] || (s.rolloutPhase === 'unknown' ? '' : 'busy'));
+    $('current').textContent = s.busy ? (labels[s.currentAction] || s.currentAction) : 'Nothing';
+    $('pCurrent').className = 'plate' + (s.busy ? ' busy' : '');
     $('log').textContent = s.summary;
+    $('log').classList.toggle('err', /^Failed/.test(s.summary));
     setButtons(s.busy);
     const l = await api('/api/log');
-    $('raw').textContent = l.log;
+    $('raw').textContent = l.log || 'No step has run yet.';
   } catch (e) {
-    $('log').textContent = 'Lost the connection to the drill window: ' + e.message;
+    $('log').textContent = 'Lost the connection to the drill window: ' + e.message + '. Check that drill.ps1 is still running.';
+    $('log').classList.add('err');
   }
 }
 buttons.forEach(b => b.addEventListener('click', async () => {
   const pushes = !!b.dataset.push;
-  if (pushes && !confirm('This pushes a commit to main. Continue?')) return;
+  if (pushes && !confirm(b.textContent + ' pushes a commit to main. Push it now?')) return;
   setButtons(true);
   try {
     await api('/api/action', 'POST', {action: b.dataset.a, confirmed: pushes});
   } catch (e) {
     $('log').textContent = 'Not started: ' + e.message;
+    $('log').classList.add('err');
     setButtons(false);
     return;
   }
