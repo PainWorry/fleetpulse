@@ -37,6 +37,35 @@ flowchart LR
   ABORT --> RESET["demo-reset:<br/>git revert"]
 ```
 
+### CI/CD pipeline in plain words
+
+I only run `git push`. Everything after that is automatic
+([ci.yml](.github/workflows/ci.yml), [release.yml](.github/workflows/release.yml)).
+
+```mermaid
+flowchart TD
+  A(["1. I change the app code and git push"]) --> B["2. Robots test everything at the same time"]
+  B --> C{"3. All tests pass and no serious security holes?"}
+  C -->|"no"| X["Stop: bad code is never released"]
+  C -->|"yes"| D["4. Robot logs in to AWS with a temporary pass (OIDC)"]
+  D --> E["5. Pack each of the 4 services into a container image"]
+  E --> F{"6. Scan the images for security holes"}
+  F -->|"found"| X
+  F -->|"clean"| G["7. Store the images in Amazon ECR"]
+  G --> H["8. Robot writes the new version number into Git"]
+  H --> I(["9. The cluster sees the new version and updates itself"])
+```
+
+1. **Push.** I change code for one of the 4 services and run `git push`.
+2. **Test.** GitHub Actions runs 5 checks side by side: lint, unit tests, Trivy scan, Terraform checks, Kubernetes manifest checks.
+3. **Gate.** A failed check, or a CRITICAL fixable CVE, stops the pipeline.
+4. **Log in.** GitHub OIDC gets a short-lived AWS role session. No AWS keys are stored in GitHub.
+5. **Package.** Each service becomes a Docker image tagged with the commit, like `sha-1a2b3c4`.
+6. **Scan again.** Trivy scans the built images. CRITICAL stops the release.
+7. **Store.** Images go to Amazon ECR.
+8. **Bump.** A bot commits the new image tags to `gitops/`.
+9. **Sync.** Argo CD sees the commit and rolls it out. Undo is one `git revert`.
+
 **Shows:** CI/CD · DevSecOps gate (Trivy, fails on CRITICAL) · Docker · Kubernetes · GitOps (Argo CD)
 · progressive delivery (Argo Rollouts) · Prometheus/Grafana · SLO burn-rate alerting · runbooks · Terraform
 · zero inbound ports (SSM) · no static keys (OIDC) · cost control.
